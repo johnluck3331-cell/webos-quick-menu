@@ -40,7 +40,12 @@ Item {
     property bool sleepPrev: false
     property bool sleepNext: true
     property bool defaultHomeOn: false
+    property string wallpaperLabel: "Aurora"
+    property bool wallpaperPrev: true
+    property bool wallpaperNext: true
     property string statusNote: ""
+
+    readonly property string xboxLogoUrl: "file:///var/lib/webos-quick-menu/tweaks/assets/xbox-logo.png"
 
     // Obsidian & Glacier Blue palette
     readonly property color colText: "#F2F5FA"
@@ -303,6 +308,19 @@ Item {
                     ctx.lineTo(w * 0.56, h * 0.58)
                     ctx.lineTo(w * 0.56, h * 0.80)
                     ctx.stroke()
+                } else if (g === "wallpaper") {
+                    rrect(w * 0.14, h * 0.22, w * 0.72, h * 0.56, w * 0.10)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.arc(w * 0.34, h * 0.40, w * 0.065, 0, Math.PI * 2)
+                    ctx.fill()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.20, h * 0.70)
+                    ctx.lineTo(w * 0.44, h * 0.48)
+                    ctx.lineTo(w * 0.60, h * 0.62)
+                    ctx.lineTo(w * 0.72, h * 0.50)
+                    ctx.lineTo(w * 0.82, h * 0.70)
+                    ctx.stroke()
                 }
             }
         }
@@ -362,9 +380,9 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 22 * qm.s
             anchors.rightMargin: 22 * qm.s
-            anchors.topMargin: 20 * qm.s
-            anchors.bottomMargin: 16 * qm.s
-            spacing: 11 * qm.s
+            anchors.topMargin: 16 * qm.s
+            anchors.bottomMargin: 14 * qm.s
+            spacing: 9 * qm.s
 
             // Header — Clock + Live Audio & Context Pills
             Item {
@@ -489,10 +507,24 @@ Item {
                             anchors.centerIn: parent
                             spacing: 6 * qm.s
 
+                            Image {
+                                id: inpXboxImg
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 28 * qm.s
+                                height: 28 * qm.s
+                                visible: inpTile.isXbox && status === Image.Ready
+                                source: inpTile.isXbox ? qm.xboxLogoUrl : ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                sourceSize.width: 80
+                                sourceSize.height: 80
+                            }
+
                             Loader {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 28 * qm.s
                                 height: 28 * qm.s
+                                visible: !inpTile.isXbox || inpXboxImg.status !== Image.Ready
                                 sourceComponent: glyphComp
                                 onLoaded: {
                                     item.glyph = inpTile.isXbox ? "xbox" : "hdmi"
@@ -1151,7 +1183,7 @@ Item {
                     property bool isFocused: qm.focusRow === 6
                     property bool isActive: qm.sleepLabel !== "Off"
                     width: parent.width
-                    height: 60 * qm.s
+                    height: 52 * qm.s
                     radius: 20 * qm.s
                     color: isFocused ? qm.colFocus : qm.colCard
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
@@ -1217,7 +1249,7 @@ Item {
                     id: homeDefRow
                     property bool isFocused: qm.focusRow === 7
                     width: parent.width
-                    height: 60 * qm.s
+                    height: 52 * qm.s
                     radius: 20 * qm.s
                     color: qm.defaultHomeOn ? (isFocused ? "#213A61" : qm.colActiveBg) : (isFocused ? qm.colFocus : qm.colCard)
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
@@ -1282,17 +1314,84 @@ Item {
                     }
                 }
 
-                // Row 8 — 2-Column Footer Action Dock
+                // Row 8 — Wallpaper Switcher (low-RAM single async image)
+                Rectangle {
+                    id: wpRow
+                    property bool isFocused: qm.focusRow === 8
+                    property bool isCustom: qm.wallpaperLabel === "Custom"
+                    width: parent.width
+                    height: 52 * qm.s
+                    radius: 18 * qm.s
+                    color: isFocused ? qm.colFocus : qm.colCard
+                    border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                    border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
+                    antialiasing: true
+                    Behavior on color { ColorAnimation { duration: 90 } }
+
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; enabled: qm.open
+                        onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0) }
+                        onClicked: { qm.bumpIdle(); qm.cb("onActivate", 8) }
+                    }
+
+                    Row {
+                        anchors.left: parent.left; anchors.leftMargin: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12 * qm.s
+                        Loader {
+                            width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent: glyphComp
+                            onLoaded: {
+                                item.glyph = "wallpaper"
+                                item.iconColor = Qt.binding(function () {
+                                    return wpRow.isFocused ? qm.colAccentBright : qm.colMuted
+                                })
+                            }
+                        }
+                        Text {
+                            text: "Wallpaper"; color: qm.colText; font.family: qm.family
+                            font.pixelSize: 21 * qm.s; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 12 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        width: 204 * qm.s; height: 38 * qm.s; radius: 19 * qm.s
+                        color: wpRow.isFocused ? "#151F30" : "transparent"
+                        border.width: wpRow.isFocused ? Math.max(1, qm.s) : 0
+                        border.color: "#2F4261"
+                        antialiasing: true
+
+                        Row {
+                            anchors.fill: parent
+                            Item {
+                                width: 34 * qm.s; height: parent.height
+                                Text { anchors.centerIn: parent; text: "‹"; color: wpRow.isFocused ? (qm.wallpaperPrev ? qm.colText : "#3D485C") : "#5A657A"; font.family: qm.family; font.pixelSize: 24 * qm.s }
+                                MouseArea { anchors.fill: parent; enabled: qm.open; onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onStep", 8, -1) } }
+                            }
+                            Text {
+                                width: 136 * qm.s; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                                text: qm.wallpaperLabel; color: wpRow.isFocused ? qm.colText : qm.colMuted; font.family: qm.family; font.pixelSize: 18 * qm.s; font.weight: wpRow.isFocused ? Font.DemiBold : Font.Normal
+                            }
+                            Item {
+                                width: 34 * qm.s; height: parent.height
+                                Text { anchors.centerIn: parent; text: "›"; color: wpRow.isFocused ? (qm.wallpaperNext ? qm.colText : "#3D485C") : "#5A657A"; font.family: qm.family; font.pixelSize: 24 * qm.s }
+                                MouseArea { anchors.fill: parent; enabled: qm.open; onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onStep", 8, 1) } }
+                            }
+                        }
+                    }
+                }
+
+                // Row 9 — 2-Column Footer Action Dock
                 Row {
                     id: footerRow
                     width: parent.width
-                    height: 64 * qm.s
+                    height: 56 * qm.s
                     spacing: 10 * qm.s
 
                     // Col 0 — Screen off
                     Rectangle {
                         id: screenOffBtn
-                        property bool isFocused: qm.focusRow === 8 && qm.focusCol === 0
+                        property bool isFocused: qm.focusRow === 9 && qm.focusCol === 0
                         width: (footerRow.width - 10 * qm.s) / 2
                         height: footerRow.height
                         radius: 20 * qm.s
@@ -1304,8 +1403,8 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
-                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0) }
-                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onActivate", 8, 0) }
+                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 9, 0) }
+                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 9, 0); qm.cb("onActivate", 9, 0) }
                         }
 
                         Row {
@@ -1329,7 +1428,7 @@ Item {
                     // Col 1 — LG Settings
                     Rectangle {
                         id: settingsBtn
-                        property bool isFocused: qm.focusRow === 8 && qm.focusCol === 1
+                        property bool isFocused: qm.focusRow === 9 && qm.focusCol === 1
                         width: (footerRow.width - 10 * qm.s) / 2
                         height: footerRow.height
                         radius: 20 * qm.s
@@ -1341,8 +1440,8 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
-                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 1) }
-                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 1); qm.cb("onActivate", 8, 1) }
+                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 9, 1) }
+                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 9, 1); qm.cb("onActivate", 9, 1) }
                         }
 
                         Row {

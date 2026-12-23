@@ -83,9 +83,9 @@ case "$1" in
     fi
     [ -f $ROOT/state/lg-sound.pid ] && kill "$(cat $ROOT/state/lg-sound.pid 2>/dev/null)" 2>/dev/null || true
     rm -f $ROOT/state/lg-sound $ROOT/state/lg-sound.addr $ROOT/state/lg-sound.pid
-    mkdir -p $ROOT/app/mine
+    mkdir -p $ROOT/app/mine $ROOT/wallpapers
     for f in inputs.js tv.js memory.js; do [ -f $ROOT/app/mine/$f ] || : > $ROOT/app/mine/$f; done
-    chmod -R a+rX $ROOT/app $ROOT/splash $ROOT/tweaks
+    chmod -R a+rX $ROOT/app $ROOT/splash $ROOT/tweaks $ROOT/wallpapers
     echo $PARTS | tr ' ' '\n' > $ROOT/state/parts
     if command -v node >/dev/null 2>&1; then
       node $ROOT/tools/tv-logos.js

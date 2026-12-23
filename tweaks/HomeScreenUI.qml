@@ -21,6 +21,7 @@ Item {
     property string resumeAppId: ""
     property string resumeTitle: ""
     property string networkType: ""
+    property string wallpaperUrl: ""
     property bool lgSoundOn: false
     property bool haylouOn: false
 
@@ -69,6 +70,8 @@ Item {
 
     readonly property color stageGlow: (activeDockItem && activeDockItem.glow) ? activeDockItem.glow : "#2A3B82F6"
     readonly property color stageTint: (activeDockItem && activeDockItem.tint) ? activeDockItem.tint : "#80C0FF"
+    readonly property string xboxLogoUrl: "file:///var/lib/webos-quick-menu/tweaks/assets/xbox-logo.png"
+    readonly property bool hasWallpaper: wallpaperUrl.length > 0 && wpImage.status === Image.Ready
 
     visible: opacity > 0
     enabled: open || launching
@@ -231,7 +234,7 @@ Item {
         }
     }
 
-    // ─── Layer 0: Deep Obsidian Atmosphere + Dynamic Accent Wash (0 shaders) ───
+    // ─── Layer 0: Deep Obsidian Base + Lightweight Wallpaper Engine (0 blur shaders, max 1 decoded image) ───
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
@@ -240,12 +243,69 @@ Item {
             GradientStop { position: 1.0; color: "#FF05070B" }
         }
 
-        // Dynamic top-left spotlight wash tinted by active dock tile
+        // Single async uncached wallpaper layer (cache:false frees previous texture immediately)
+        Image {
+            id: wpImage
+            anchors.fill: parent
+            visible: qmHome.hasWallpaper
+            source: qmHome.wallpaperUrl
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            smooth: true
+            sourceSize.width: 1920
+            sourceSize.height: 1080
+        }
+
+        // Readability left-to-right scrim (keeps spotlight stage crisp over any wallpaper)
+        Rectangle {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            width: parent.width * 0.72
+            visible: qmHome.hasWallpaper
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#D605080F" }
+                GradientStop { position: 0.45; color: "#80060911" }
+                GradientStop { position: 1.0; color: "#00060911" }
+            }
+        }
+
+        // Readability bottom vignette (anchors glass dock & inputs cleanly over wallpapers)
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: parent.height * 0.56
+            visible: qmHome.hasWallpaper
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#00050810" }
+                GradientStop { position: 0.52; color: "#78050810" }
+                GradientStop { position: 1.0; color: "#DD04060B" }
+            }
+        }
+
+        // Readability top vignette (keeps clock/status pills crisp)
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: parent.height * 0.22
+            visible: qmHome.hasWallpaper
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#9004060B" }
+                GradientStop { position: 1.0; color: "#0004060B" }
+            }
+        }
+
+        // Dynamic top-left spotlight wash tinted by active dock tile (softened over wallpapers)
         Rectangle {
             anchors.top: parent.top
             anchors.left: parent.left
             width: parent.width * 0.76
             height: parent.height * 0.68
+            opacity: qmHome.hasWallpaper ? 0.42 : 1.0
+            Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 160 } }
             gradient: Gradient {
                 GradientStop {
                     position: 0.0
@@ -258,12 +318,13 @@ Item {
             }
         }
 
-        // Subtle cool horizon glaze on the top-right
+        // Subtle cool horizon glaze on the top-right (Obsidian mode only)
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
             width: parent.width * 0.45
             height: parent.height * 0.40
+            visible: !qmHome.hasWallpaper
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#1280B8FF" }
                 GradientStop { position: 1.0; color: "#00070A10" }
@@ -531,9 +592,9 @@ Item {
                 height: 46 * qmHome.s
                 width: openLabel.implicitWidth + 46 * qmHome.s
                 radius: 23 * qmHome.s
-                color: qmHome.launching ? "#1E3A63" : "#1C2B42"
+                color: qmHome.launching ? "#1E3A63" : (qmHome.hasWallpaper ? "#B218253A" : "#1C2B42")
                 border.width: Math.max(1, 1.5 * qmHome.s)
-                border.color: qmHome.launching ? qmHome.colAccentSoft : "#3C567D"
+                border.color: qmHome.launching ? qmHome.colAccentSoft : (qmHome.hasWallpaper ? "#5282B8" : "#3C567D")
                 antialiasing: true
 
                 Text {
@@ -567,9 +628,9 @@ Item {
         width: 1752 * qmHome.s
         height: 242 * qmHome.s
         radius: 36 * qmHome.s
-        color: "#C40F1623"
+        color: qmHome.hasWallpaper ? "#B00A0F1A" : "#C40F1623"
         border.width: Math.max(1, qmHome.s)
-        border.color: "#283750"
+        border.color: qmHome.hasWallpaper ? "#365072" : "#283750"
         antialiasing: true
         opacity: qmHome.drawerOpen ? 0 : 1
         visible: opacity > 0
@@ -584,7 +645,7 @@ Item {
             anchors.leftMargin: 42 * qmHome.s
             anchors.rightMargin: 42 * qmHome.s
             height: 1
-            color: "#24FFFFFF"
+            color: qmHome.hasWallpaper ? "#38FFFFFF" : "#24FFFFFF"
         }
 
         Row {
@@ -666,16 +727,31 @@ Item {
                             sourceSize.height: 130
                         }
 
-                        // Vector glyph for Xbox & All Apps
+                        // Official high-res white Xbox sphere logo
+                        Image {
+                            id: dockXboxImg
+                            anchors.centerIn: parent
+                            width: 84 * qmHome.s
+                            height: 84 * qmHome.s
+                            visible: !!modelData.isXbox && status === Image.Ready
+                            source: modelData.isXbox ? qmHome.xboxLogoUrl : ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            smooth: true
+                            sourceSize.width: 192
+                            sourceSize.height: 192
+                        }
+
+                        // Vector glyph for All Apps (and fallback if Xbox image missing)
                         Loader {
-                            visible: !!modelData.glyph
+                            visible: !!modelData.glyph && (!modelData.isXbox || dockXboxImg.status !== Image.Ready)
                             anchors.centerIn: parent
                             width: 56 * qmHome.s
                             height: 56 * qmHome.s
                             sourceComponent: homeGlyphComp
                             onLoaded: {
                                 item.glyph = modelData.glyph || ""
-                                item.iconColor = modelData.isXbox ? qmHome.colXbox : "#C8D8F0"
+                                item.iconColor = modelData.isXbox ? "#FFFFFF" : "#C8D8F0"
                             }
                         }
 
@@ -741,9 +817,9 @@ Item {
                 height: 64 * qmHome.s
                 radius: 32 * qmHome.s
                 scale: isFocused ? 1.04 : 1.0
-                color: isFocused ? "#1E2B42" : (modelData.current ? "#182D4B" : "#111723")
+                color: isFocused ? "#1E2B42" : (modelData.current ? "#182D4B" : (qmHome.hasWallpaper ? "#A80C121F" : "#111723"))
                 border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                border.color: isFocused ? qmHome.colFocusBorder : (modelData.current ? qmHome.colAccent : "#233046")
+                border.color: isFocused ? qmHome.colFocusBorder : (modelData.current ? qmHome.colAccent : (qmHome.hasWallpaper ? "#32445F" : "#233046"))
                 antialiasing: true
                 Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 90 } }
@@ -751,8 +827,20 @@ Item {
                 Row {
                     anchors.centerIn: parent
                     spacing: 10 * qmHome.s
+                    Image {
+                        id: chipXboxImg
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 22 * qmHome.s; height: 22 * qmHome.s
+                        visible: hChip.isXbox && status === Image.Ready
+                        source: hChip.isXbox ? qmHome.xboxLogoUrl : ""
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        sourceSize.width: 64
+                        sourceSize.height: 64
+                    }
                     Loader {
                         width: 22 * qmHome.s; height: 22 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                        visible: !hChip.isXbox || chipXboxImg.status !== Image.Ready
                         sourceComponent: homeGlyphComp
                         onLoaded: {
                             item.glyph = hChip.isXbox ? "xbox" : "hdmi"
@@ -810,9 +898,9 @@ Item {
             height: 64 * qmHome.s
             radius: 32 * qmHome.s
             scale: isFocused ? 1.04 : 1.0
-            color: qmHome.lgSoundOn ? (isFocused ? "#23406A" : "#1A2E4D") : (isFocused ? "#1E2B42" : "#111723")
+            color: qmHome.lgSoundOn ? (isFocused ? "#23406A" : "#1A2E4D") : (isFocused ? "#1E2B42" : (qmHome.hasWallpaper ? "#A80C121F" : "#111723"))
             border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-            border.color: isFocused ? qmHome.colFocusBorder : (qmHome.lgSoundOn ? qmHome.colAccent : "#233046")
+            border.color: isFocused ? qmHome.colFocusBorder : (qmHome.lgSoundOn ? qmHome.colAccent : (qmHome.hasWallpaper ? "#32445F" : "#233046"))
             antialiasing: true
             Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: 90 } }
@@ -861,9 +949,9 @@ Item {
             height: 64 * qmHome.s
             radius: 32 * qmHome.s
             scale: isFocused ? 1.04 : 1.0
-            color: qmHome.haylouOn ? (isFocused ? "#23406A" : "#1A2E4D") : (isFocused ? "#1E2B42" : "#111723")
+            color: qmHome.haylouOn ? (isFocused ? "#23406A" : "#1A2E4D") : (isFocused ? "#1E2B42" : (qmHome.hasWallpaper ? "#A80C121F" : "#111723"))
             border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-            border.color: isFocused ? qmHome.colFocusBorder : (qmHome.haylouOn ? qmHome.colAccent : "#233046")
+            border.color: isFocused ? qmHome.colFocusBorder : (qmHome.haylouOn ? qmHome.colAccent : (qmHome.hasWallpaper ? "#32445F" : "#233046"))
             antialiasing: true
             Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: 90 } }

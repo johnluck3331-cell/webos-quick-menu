@@ -95,6 +95,7 @@ for (const qmlRel of ['tweaks/QuickMenuUI.qml', 'tweaks/HomeScreenUI.qml']) {
   assert(!/QtGraphicalEffects|\b(DropShadow|FastBlur|GaussianBlur)\b/.test(qmlSrc), `${qmlRel} must not use heavy QtGraphicalEffects / blur / DropShadow`);
   if (qmlRel === 'tweaks/HomeScreenUI.qml') {
     assert(!/id:\s*(?:dockCard|appCard)[\s\S]{0,300}clip:\s*true/.test(qmlSrc), 'Scaled rounded cards must not set clip: true in QtQuick 2.4');
+    assert(/id:\s*wpImage[\s\S]{0,350}cache:\s*false/.test(qmlSrc), 'Wallpaper Image must set cache: false to cap RAM to 1 texture');
   }
 }
 
@@ -129,6 +130,9 @@ const uiObj = {
   sleepPrev: false,
   sleepNext: false,
   defaultHomeOn: false,
+  wallpaperLabel: 'Aurora',
+  wallpaperPrev: false,
+  wallpaperNext: true,
   statusNote: '',
   callbacks: {},
   bumpIdle() {},
@@ -151,6 +155,7 @@ const homeObj = {
   resumeAppId: '',
   resumeTitle: '',
   networkType: '',
+  wallpaperUrl: '',
   lgSoundOn: false,
   haylouOn: false,
   inputs: [],
@@ -186,10 +191,10 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.0.1') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.1.0') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.1') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.1.0') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -354,8 +359,15 @@ uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.sleepLabel, '30 min');
 
-// Footer (Row 8): col 0 = Screen off, col 1 = LG Settings
+// Wallpaper switcher (Row 8): Right steps Aurora -> Horizon and persists quickmenu.wallpaper
 uiObj.focusRow = 8;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.wallpaperLabel, 'Horizon');
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.wallpaper'] === 'horizon'));
+
+// Footer (Row 9): col 0 = Screen off, col 1 = LG Settings
+uiObj.focusRow = 9;
 uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.focusCol, 1);
@@ -363,11 +375,11 @@ assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
 assert(launched.includes('com.palm.app.settings'));
 assert.equal(uiObj.open, false);
 
-// Re-open, activate Screen off (Row 8 col 0) -> closes menu and queues turnOffScreen
+// Re-open, activate Screen off (Row 9 col 0) -> closes menu and queues turnOffScreen
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.open, true);
-uiObj.focusRow = 8;
+uiObj.focusRow = 9;
 uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.open, false);
@@ -406,6 +418,8 @@ assert.equal(homeObj.dockItems[0].id, 'com.esfand.webos');
 assert.equal(homeObj.dockItems[1].id, 'com.tube2027.webos');
 assert.equal(homeObj.dockItems[2].id, 'com.atube.webos');
 assert.equal(homeObj.dockItems[3].id, 'HDMI_3');
+assert.equal(homeObj.dockItems[3].tileBg, '#107C10');
+assert.equal(homeObj.wallpaperUrl, 'file:///var/lib/webos-quick-menu/tweaks/wallpapers/horizon.jpg');
 assert.equal(homeObj.dockItems[4].id, 'com.wolfwire.webos');
 assert.equal(homeObj.dockItems[5].id, 'drawer');
 assert.equal(homeObj.apps.some((a) => a.id === 'com.webos.app.home'), false);
@@ -616,5 +630,16 @@ assert.equal(/\bvar PT\b/.test(tvAppSrc), false, 'tv-app/app.js must be English-
 const cssSrc = fs.readFileSync(path.join(ROOT, 'app/style.css'), 'utf8');
 assert.equal(cssSrc.includes('@font-face'), false, 'style.css should use native LG Smart UI font (no @font-face)');
 assert.equal(fs.existsSync(path.join(ROOT, 'app/fonts')), false, 'app/fonts/ should be removed to keep package ultra-light');
+
+// Verify wallpaper & official Xbox assets exist
+for (const asset of [
+  'tweaks/wallpapers/aurora.jpg',
+  'tweaks/wallpapers/horizon.jpg',
+  'tweaks/wallpapers/alpine.jpg',
+  'tweaks/wallpapers/glass.jpg',
+  'tweaks/assets/xbox-logo.png'
+]) {
+  assert.equal(fs.existsSync(path.join(ROOT, asset)), true, `Missing asset: ${asset}`);
+}
 
 console.log('nano-check PASSED: Native QtQuick 2.4 QML, keyfilter harness, LF scripts, and packaging verified.');

@@ -8,13 +8,31 @@
 var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_LG_HOME_ID = "com.webos.app.home";
 var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.0.1";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.1";
+var QM_CFG_WALLPAPER = "quickmenu.wallpaper";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.1.0";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.1.0";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
 var QM_LAUNCH_TIMEOUT_MS = 1200;
-var QM_ROW_COUNT = 9; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: Obsidian Home default, 8: footer (Screen off | LG Settings)
+var QM_ROW_COUNT = 10; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: Obsidian Home default, 8: wallpaper, 9: footer (Screen off | LG Settings)
+var QM_WALLPAPER_IDS = ["aurora", "horizon", "alpine", "glass", "obsidian", "custom"];
+var QM_WALLPAPER_LABELS = {
+    aurora: "Aurora",
+    horizon: "Horizon",
+    alpine: "Alpine",
+    glass: "Liquid Glass",
+    obsidian: "Obsidian",
+    custom: "Custom"
+};
+var QM_WALLPAPER_URLS = {
+    aurora: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/aurora.jpg",
+    horizon: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/horizon.jpg",
+    alpine: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/alpine.jpg",
+    glass: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/glass.jpg",
+    obsidian: "",
+    custom: "file:///var/lib/webos-quick-menu/wallpapers/custom.jpg"
+};
 var QM_LG_ADDR = "08:ef:3b:13:ac:df";
 var QM_HAYLOU_ADDR = "00:00:00:00:16:36";
 
@@ -38,6 +56,7 @@ var qmNetType = "";
 var qmResumeAppId = "";
 var qmResumeTitle = "";
 var qmHomeOnly = false;
+var qmWallpaper = "aurora";
 var qmAllowLgHomeOnce = false;
 var qmBootRetry = 0;
 var qmPowerState = "Active";
@@ -120,10 +139,21 @@ function qmIsLgSettingsVisible() {
     }
 }
 
+function qmWallpaperUrlFor(id) {
+    if (QM_WALLPAPER_URLS.hasOwnProperty(id)) return QM_WALLPAPER_URLS[id];
+    return QM_WALLPAPER_URLS.aurora;
+}
+
 function qmOnConfigChanged(r) {
     try {
         var cfg = r && r.configs ? r.configs : null;
-        if (!cfg || typeof cfg[QM_CFG_HOME_ONLY] !== "boolean") return;
+        if (!cfg) return;
+        if (typeof cfg[QM_CFG_WALLPAPER] === "string" && QM_WALLPAPER_IDS.indexOf(cfg[QM_CFG_WALLPAPER]) >= 0) {
+            qmWallpaper = cfg[QM_CFG_WALLPAPER];
+            if (qmHomeUI) { try { qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper); } catch (e) {} }
+            if (qmUI) { try { qmSyncUI(); } catch (e) {} }
+        }
+        if (typeof cfg[QM_CFG_HOME_ONLY] !== "boolean") return;
         qmHomeOnly = !!cfg[QM_CFG_HOME_ONLY];
         if (qmUI) { try { qmUI.defaultHomeOn = qmHomeOnly; } catch (e) {} }
         if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
@@ -200,7 +230,7 @@ function qmOnPowerChanged(r) {
 }
 
 function init() {
-    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY], subscribe: true }, qmOnConfigChanged);
+    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER], subscribe: true }, qmOnConfigChanged);
     qmLunaSub("com.webos.applicationManager", "/getForegroundAppInfo", { subscribe: true }, qmOnForegroundChanged);
     qmLunaSub("com.webos.service.tvpower", "/power/getPowerState", { subscribe: true }, qmOnPowerChanged);
 }
@@ -428,9 +458,9 @@ function qmBuildDockItems() {
         subtitle: (xboxInp && xboxInp.signal) ? "4K 120Hz · Signal Active" : "4K 120Hz · HDMI 2.1",
         icon: "",
         glyph: "xbox",
-        tileBg: "#0F241A",
-        glow: "#3022C55E",
-        tint: "#5CE68B",
+        tileBg: "#107C10",
+        glow: "#38107C10",
+        tint: "#6EEB83",
         isXbox: true, isDrawer: false, signal: !!(xboxInp && xboxInp.signal), running: qmFgApp === "com.webos.app.hdmi3"
     });
     var vpn = qmFindApp("com.wolfwire.webos");
@@ -522,6 +552,7 @@ function qmSyncHomeUI() {
         qmHomeUI.resumeAppId = qmResumeAppId;
         qmHomeUI.resumeTitle = qmResumeTitle;
         qmHomeUI.networkType = qmNetType;
+        qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper);
         qmHomeUI.lgSoundOn = qmLgOn;
         qmHomeUI.haylouOn = qmHaylouOn;
 
@@ -586,6 +617,10 @@ function qmSyncUI() {
         qmUI.sleepPrev = ti > 0;
         qmUI.sleepNext = ti >= 0 && ti < qmSleepModes.length - 1;
         qmUI.defaultHomeOn = qmHomeOnly;
+        var wi = QM_WALLPAPER_IDS.indexOf(qmWallpaper);
+        qmUI.wallpaperLabel = QM_WALLPAPER_LABELS[qmWallpaper] || "Aurora";
+        qmUI.wallpaperPrev = wi > 0;
+        qmUI.wallpaperNext = wi >= 0 && wi < QM_WALLPAPER_IDS.length - 1;
         if (qmHomeIsOpen()) qmSyncHomeUI();
     } catch (e) {
         console.warn("quick-menu sync: " + e);
@@ -861,8 +896,27 @@ function qmCycleWrap(list, cur) {
 
 function qmRowCols(row) {
     if (row === 0) return qmInputs.length;
-    if (row === 5 || row === 8) return 2;
+    if (row === 5 || row === 9) return 2;
     return 1;
+}
+
+function qmSetWallpaper(nextId) {
+    if (!nextId || QM_WALLPAPER_IDS.indexOf(nextId) < 0) return;
+    qmWallpaper = nextId;
+    var configs = {};
+    configs[QM_CFG_WALLPAPER] = qmWallpaper;
+    qmLuna("com.webos.service.config", "/setConfigs", { configs: configs });
+    var note = qmWallpaper === "custom"
+        ? "Custom: drop /var/lib/webos-quick-menu/wallpapers/custom.jpg"
+        : ("Wallpaper: " + (QM_WALLPAPER_LABELS[qmWallpaper] || qmWallpaper));
+    if (qmUI) qmUI.statusNote = note;
+    if (qmHomeUI) {
+        try {
+            qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper);
+            if (qmHomeUI.open) qmHomeUI.statusNote = note;
+        } catch (e) {}
+    }
+    qmSyncUI();
 }
 
 function qmSetHomeOnly(wantOn) {
@@ -907,6 +961,9 @@ function qmStepRow(row, delta) {
     } else if (row === 7) {
         qmSetHomeOnly(delta > 0);
     } else if (row === 8) {
+        var nw = qmCycle(QM_WALLPAPER_IDS, qmWallpaper, delta);
+        if (nw !== qmWallpaper) qmSetWallpaper(nw);
+    } else if (row === 9) {
         if (!qmUI) return;
         qmUI.focusCol = (qmUI.focusCol + delta + 2) % 2;
     }
@@ -971,6 +1028,8 @@ function qmActivateRow(row, col) {
     } else if (row === 7) {
         qmSetHomeOnly(!qmHomeOnly);
     } else if (row === 8) {
+        qmSetWallpaper(qmCycleWrap(QM_WALLPAPER_IDS, qmWallpaper));
+    } else if (row === 9) {
         if (c === 0) {
             qmClose();
             qmHomeClose();
