@@ -44,6 +44,12 @@ Item {
     property bool wallpaperPrev: true
     property bool wallpaperNext: true
     property bool wallpaperDimOn: false
+    property string vpnState: "disconnected"
+    property string vpnCountry: ""
+    property string vpnCountryCode: ""
+    property string vpnIp: ""
+    property string vpnQuota: ""
+    property string vpnLocation: ""
     property string statusNote: ""
 
     readonly property string xboxLogoUrl: "file:///var/lib/webos-quick-menu/tweaks/assets/xbox-logo.png"
@@ -321,6 +327,16 @@ Item {
                     ctx.lineTo(w * 0.60, h * 0.62)
                     ctx.lineTo(w * 0.72, h * 0.50)
                     ctx.lineTo(w * 0.82, h * 0.70)
+                    ctx.stroke()
+                } else if (g === "shield") {
+                    ctx.beginPath()
+                    ctx.moveTo(cx, h * 0.14)
+                    ctx.lineTo(w * 0.82, h * 0.27)
+                    ctx.lineTo(w * 0.80, h * 0.53)
+                    ctx.quadraticCurveTo(w * 0.76, h * 0.76, cx, h * 0.88)
+                    ctx.quadraticCurveTo(w * 0.24, h * 0.76, w * 0.20, h * 0.53)
+                    ctx.lineTo(w * 0.18, h * 0.27)
+                    ctx.closePath()
                     ctx.stroke()
                 }
             }
@@ -1245,16 +1261,18 @@ Item {
                     }
                 }
 
-                // Row 7 — Obsidian Home (default Home toggle)
+                // Row 7 — WolfWire VPN (live status + Connect/Disconnect)
                 Rectangle {
-                    id: homeDefRow
+                    id: vpnRow
                     property bool isFocused: qm.focusRow === 7
+                    property bool isConnected: qm.vpnState === "connected"
+                    property bool isBusy: qm.vpnState === "connecting" || qm.vpnState === "reconnecting" || qm.vpnState === "disconnecting"
                     width: parent.width
-                    height: 52 * qm.s
-                    radius: 20 * qm.s
-                    color: qm.defaultHomeOn ? (isFocused ? "#213A61" : qm.colActiveBg) : (isFocused ? qm.colFocus : qm.colCard)
+                    height: 54 * qm.s
+                    radius: 18 * qm.s
+                    color: isConnected ? (isFocused ? "#153B2E" : "#102A22") : (isBusy ? (isFocused ? "#352C16" : "#251F10") : (isFocused ? qm.colFocus : qm.colCard))
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
-                    border.color: isFocused ? qm.colFocusBorder : (qm.defaultHomeOn ? qm.colAccent : qm.colCardBorder)
+                    border.color: isFocused ? qm.colFocusBorder : (isConnected ? "#34D399" : (isBusy ? "#D9A441" : qm.colCardBorder))
                     antialiasing: true
                     Behavior on color { ColorAnimation { duration: 90 } }
                     Behavior on border.color { ColorAnimation { duration: 90 } }
@@ -1266,48 +1284,66 @@ Item {
                     }
 
                     Row {
-                        anchors.left: parent.left; anchors.leftMargin: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12 * qm.s
+                        anchors.left: parent.left; anchors.leftMargin: 20 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 11 * qm.s
                         Loader {
                             width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
                             sourceComponent: glyphComp
                             onLoaded: {
-                                item.glyph = "home"
+                                item.glyph = "shield"
                                 item.iconColor = Qt.binding(function () {
-                                    return (qm.defaultHomeOn || homeDefRow.isFocused) ? qm.colAccentBright : qm.colMuted
+                                    if (vpnRow.isConnected) return "#34D399"
+                                    if (vpnRow.isBusy) return "#FBBF24"
+                                    return vpnRow.isFocused ? qm.colAccentBright : qm.colMuted
                                 })
                             }
                         }
-                        Text {
-                            text: "Obsidian Home"; color: qm.colText; font.family: qm.family
-                            font.pixelSize: 22 * qm.s; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 0
+                            Text {
+                                text: "WolfWire VPN"
+                                color: qm.colText
+                                font.family: qm.family
+                                font.pixelSize: 20 * qm.s
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                visible: vpnRow.isConnected || vpnRow.isBusy
+                                text: vpnRow.isConnected
+                                    ? ((qm.vpnCountry || qm.vpnCountryCode || qm.vpnLocation || "Protected") + (qm.vpnIp.length > 0 ? (" · " + qm.vpnIp) : ""))
+                                    : (qm.vpnState === "disconnecting" ? "Disconnecting..." : "Connecting...")
+                                color: vpnRow.isConnected ? "#8CE6C2" : "#FCD34D"
+                                font.family: qm.family
+                                font.pixelSize: 12 * qm.s
+                            }
                         }
                     }
 
                     Row {
-                        anchors.right: parent.right; anchors.rightMargin: 18 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right; anchors.rightMargin: 16 * qm.s; anchors.verticalCenter: parent.verticalCenter
                         spacing: 10 * qm.s
 
                         Text {
-                            text: qm.defaultHomeOn ? "Default" : "Off"
-                            color: qm.defaultHomeOn ? "#DCEEFF" : qm.colMuted
-                            font.family: qm.family; font.pixelSize: 18 * qm.s; font.weight: Font.DemiBold
+                            text: vpnRow.isConnected ? (qm.vpnCountryCode.length > 0 ? qm.vpnCountryCode : "On") : (vpnRow.isBusy ? "..." : "Off")
+                            color: vpnRow.isConnected ? "#D8FBEF" : (vpnRow.isBusy ? "#FCD34D" : qm.colMuted)
+                            font.family: qm.family; font.pixelSize: 16 * qm.s; font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Rectangle {
                             width: 48 * qm.s; height: 26 * qm.s; radius: 13 * qm.s
-                            color: qm.defaultHomeOn ? qm.colAccent : "#182132"
+                            color: vpnRow.isConnected ? "#10B981" : (vpnRow.isBusy ? "#B48322" : "#182132")
                             border.width: Math.max(1, qm.s)
-                            border.color: qm.defaultHomeOn ? "#8CC6FF" : "#2D3B55"
+                            border.color: vpnRow.isConnected ? "#6EE7B7" : (vpnRow.isBusy ? "#FCD34D" : "#2D3B55")
                             anchors.verticalCenter: parent.verticalCenter
                             antialiasing: true
 
                             Rectangle {
                                 width: 18 * qm.s; height: 18 * qm.s; radius: 9 * qm.s
                                 y: 4 * qm.s
-                                x: (qm.defaultHomeOn ? 26 : 4) * qm.s
-                                color: qm.defaultHomeOn ? "#08101E" : "#9AA8C0"
+                                x: ((vpnRow.isConnected || qm.vpnState === "connecting" || qm.vpnState === "reconnecting") ? 26 : 4) * qm.s
+                                color: vpnRow.isConnected ? "#06150F" : "#A9B6CC"
                                 antialiasing: true
                                 Behavior on x { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
                             }

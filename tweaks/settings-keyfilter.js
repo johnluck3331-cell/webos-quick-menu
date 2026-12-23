@@ -11,8 +11,10 @@ var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
 var QM_CFG_WALLPAPER = "quickmenu.wallpaper";
 var QM_CFG_WALLPAPER_DIM = "quickmenu.wallpaperDim";
 var QM_CFG_CUSTOM_WALLPAPERS = "quickmenu.customWallpapers";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.2";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.2";
+var QM_CFG_VPN_CMD = "quickmenu.vpnCmd";
+var QM_CFG_VPN_STATUS = "quickmenu.vpnStatus";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.1";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.1";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
@@ -53,6 +55,13 @@ var qmResumeTitle = "";
 var qmHomeOnly = false;
 var qmWallpaper = "aurora";
 var qmWallpaperDim = false;
+var qmVpnState = "disconnected";
+var qmVpnCountry = "";
+var qmVpnCountryCode = "";
+var qmVpnIp = "";
+var qmVpnQuota = "";
+var qmVpnLocation = "";
+var qmVpnBusy = false;
 var qmAllowLgHomeOnce = false;
 var qmBootRetry = 0;
 var qmPowerState = "Active";
@@ -203,6 +212,9 @@ function qmOnConfigChanged(r) {
             }
             if (qmUI) { try { qmSyncUI(); } catch (e) {} }
         }
+        if (typeof cfg[QM_CFG_VPN_STATUS] === "object" && cfg[QM_CFG_VPN_STATUS]) {
+            qmApplyVpnObj(cfg[QM_CFG_VPN_STATUS]);
+        }
         if (typeof cfg[QM_CFG_HOME_ONLY] !== "boolean") return;
         qmHomeOnly = !!cfg[QM_CFG_HOME_ONLY];
         if (qmUI) { try { qmUI.defaultHomeOn = qmHomeOnly; } catch (e) {} }
@@ -292,7 +304,7 @@ function qmOnPowerChanged(r) {
 }
 
 function init() {
-    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER, QM_CFG_WALLPAPER_DIM, QM_CFG_CUSTOM_WALLPAPERS], subscribe: true }, qmOnConfigChanged);
+    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER, QM_CFG_WALLPAPER_DIM, QM_CFG_CUSTOM_WALLPAPERS, QM_CFG_VPN_STATUS], subscribe: true }, qmOnConfigChanged);
     qmLunaSub("com.webos.applicationManager", "/getForegroundAppInfo", { subscribe: true }, qmOnForegroundChanged);
     qmLunaSub("com.webos.service.tvpower", "/power/getPowerState", { subscribe: true }, qmOnPowerChanged);
 }
@@ -526,17 +538,25 @@ function qmBuildDockItems() {
         isXbox: true, isDrawer: false, signal: !!(xboxInp && xboxInp.signal), running: qmFgApp === "com.webos.app.hdmi3"
     });
     var vpn = qmFindApp("com.wolfwire.webos");
+    var vpnConnected = qmVpnState === "connected";
+    var vpnBusy = qmVpnState === "connecting" || qmVpnState === "reconnecting" || qmVpnState === "disconnecting";
+    var vpnEyebrow = vpnConnected
+        ? ("PROTECTED" + (qmVpnCountryCode ? (" · " + qmVpnCountryCode) : ""))
+        : (vpnBusy ? (qmVpnState === "disconnecting" ? "DISCONNECTING" : "CONNECTING") : "PRIVACY");
+    var vpnSub = vpnConnected
+        ? ((qmVpnCountry || qmVpnCountryCode || qmVpnLocation || "Protected") + (qmVpnIp ? (" · " + qmVpnIp) : "") + (qmVpnQuota ? (" · " + qmVpnQuota) : ""))
+        : (vpnBusy ? "Encrypted Tunnel…" : "Encrypted Tunnel · Off");
     out.push({
         id: "com.wolfwire.webos", appId: "com.wolfwire.webos",
         title: (vpn && vpn.title) || "WolfWire VPN",
-        eyebrow: "PRIVACY",
-        subtitle: "Encrypted Tunnel",
+        eyebrow: vpnEyebrow,
+        subtitle: vpnSub,
         icon: vpn ? vpn.icon : "",
         glyph: "",
-        tileBg: "#0B0F17",
-        glow: "#306366F1",
-        tint: "#9DB5FF",
-        isXbox: false, isDrawer: false, signal: false, running: qmFgApp === "com.wolfwire.webos"
+        tileBg: vpnConnected ? "#0B241B" : "#0B0F17",
+        glow: vpnConnected ? "#3810B981" : (vpnBusy ? "#34D9A441" : "#306366F1"),
+        tint: vpnConnected ? "#5CE6A8" : (vpnBusy ? "#FCD34D" : "#9DB5FF"),
+        isXbox: false, isDrawer: false, signal: vpnConnected, running: qmFgApp === "com.wolfwire.webos"
     });
     out.push({
         id: "drawer", appId: "",
@@ -575,7 +595,7 @@ function qmDockSignature(list) {
     var parts = [];
     for (var i = 0; i < list.length; i++) {
         var d = list[i];
-        parts.push((d.id || "") + ":" + (d.icon || "") + ":" + (d.signal ? 1 : 0) + ":" + (d.running ? 1 : 0) + ":" + (d.subtitle || ""));
+        parts.push((d.id || "") + ":" + (d.icon || "") + ":" + (d.signal ? 1 : 0) + ":" + (d.running ? 1 : 0) + ":" + (d.eyebrow || "") + ":" + (d.subtitle || "") + ":" + (d.tileBg || ""));
     }
     return parts.join("|");
 }
@@ -616,6 +636,13 @@ function qmSyncHomeUI() {
         qmHomeUI.networkType = qmNetType;
         qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper);
         qmHomeUI.wallpaperDimOn = qmWallpaperDim;
+        qmHomeUI.defaultHomeOn = qmHomeOnly;
+        qmHomeUI.vpnState = qmVpnState;
+        qmHomeUI.vpnCountry = qmVpnCountry;
+        qmHomeUI.vpnCountryCode = qmVpnCountryCode;
+        qmHomeUI.vpnIp = qmVpnIp;
+        qmHomeUI.vpnQuota = qmVpnQuota;
+        qmHomeUI.vpnLocation = qmVpnLocation;
         qmHomeUI.lgSoundOn = qmLgOn;
         qmHomeUI.haylouOn = qmHaylouOn;
 
@@ -680,6 +707,12 @@ function qmSyncUI() {
         qmUI.sleepPrev = ti > 0;
         qmUI.sleepNext = ti >= 0 && ti < qmSleepModes.length - 1;
         qmUI.defaultHomeOn = qmHomeOnly;
+        qmUI.vpnState = qmVpnState;
+        qmUI.vpnCountry = qmVpnCountry;
+        qmUI.vpnCountryCode = qmVpnCountryCode;
+        qmUI.vpnIp = qmVpnIp;
+        qmUI.vpnQuota = qmVpnQuota;
+        qmUI.vpnLocation = qmVpnLocation;
         var wi = qmFindWallpaperIndex(qmWallpaper);
         qmUI.wallpaperLabel = qmWallpaperLabelFor(qmWallpaper);
         qmUI.wallpaperPrev = qmWallpaperList.length > 1;
@@ -807,6 +840,53 @@ function qmRefreshNetwork() {
     });
 }
 
+function qmApplyVpnObj(parsed) {
+    if (!parsed) return;
+    qmVpnBusy = false;
+    qmVpnState = String(parsed.state || "disconnected");
+    qmVpnCountry = String(parsed.country || "");
+    qmVpnCountryCode = String(parsed.countryCode || "");
+    qmVpnIp = String(parsed.exitIp || "");
+    qmVpnQuota = String(parsed.quota || "");
+    qmVpnLocation = String(parsed.location || "");
+    qmSyncUI();
+    if (qmHomeIsOpen()) qmSyncHomeUI();
+}
+
+function qmSendVpnCmd(action) {
+    var configs = {};
+    configs[QM_CFG_VPN_CMD] = action + ":" + Date.now();
+    qmLuna("com.webos.service.config", "/setConfigs", { configs: configs });
+}
+
+function qmRefreshVpn() {
+    qmSendVpnCmd("refresh");
+}
+
+function qmSetVpn(wantOn) {
+    if (qmVpnBusy) return;
+    qmVpnBusy = true;
+    qmVpnState = wantOn ? "connecting" : "disconnecting";
+    var note = wantOn ? "Connecting WolfWire VPN..." : "Disconnecting WolfWire VPN...";
+    if (qmUI) qmUI.statusNote = note;
+    if (qmHomeUI && qmHomeUI.open) qmHomeUI.statusNote = note;
+    qmSyncUI();
+    if (qmHomeIsOpen()) qmSyncHomeUI();
+
+    qmSendVpnCmd(wantOn ? "connect" : "disconnect");
+    if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
+        genericTimer.set(2000, function () { qmVpnBusy = false; qmRefreshVpn(); });
+        genericTimer.set(5000, qmRefreshVpn);
+    } else {
+        qmVpnBusy = false;
+    }
+}
+
+function qmToggleVpn() {
+    var active = qmVpnState === "connected" || qmVpnState === "connecting" || qmVpnState === "reconnecting";
+    qmSetVpn(!active);
+}
+
 function qmRefreshAll() {
     qmLuna("com.webos.applicationManager", "/getForegroundAppInfo", {}, function (r) {
         if (!r || !r.appId) return;
@@ -861,6 +941,7 @@ function qmRefreshAll() {
         if (tm) { qmSleepModes = tm; qmSyncUI(); }
     });
     qmRefreshBt();
+    qmRefreshVpn();
 }
 
 function qmFlushBacklight() {
@@ -1051,7 +1132,7 @@ function qmStepRow(row, delta) {
         var nt = qmCycle(qmSleepModes, qmSleepMode, delta);
         if (nt !== qmSleepMode) { qmSleepMode = nt; qmSyncUI(); qmSetSetting("time", "sleepTimer", nt, false); }
     } else if (row === 7) {
-        qmSetHomeOnly(delta > 0);
+        qmSetVpn(delta > 0);
     } else if (row === 8) {
         if (qmUI && qmUI.focusCol === 1) qmSetWallpaperDim(delta > 0);
         else qmStepWallpaper(delta);
@@ -1118,7 +1199,7 @@ function qmActivateRow(row, col) {
         var nt = qmCycleWrap(qmSleepModes, qmSleepMode);
         if (nt !== qmSleepMode) { qmSleepMode = nt; qmSyncUI(); qmSetSetting("time", "sleepTimer", nt, false); }
     } else if (row === 7) {
-        qmSetHomeOnly(!qmHomeOnly);
+        qmToggleVpn();
     } else if (row === 8) {
         if (c === 1) qmSetWallpaperDim(!qmWallpaperDim);
         else qmStepWallpaper(1);
@@ -1262,11 +1343,17 @@ function qmEnsureHomeUI() {
                 }
                 if (itemId === "bt:lg") { qmSetBt("lg", !qmLgOn); return; }
                 if (itemId === "bt:haylou") { qmSetBt("haylou", !qmHaylouOn); return; }
+                if (itemId === "vpn:toggle") { qmToggleVpn(); return; }
                 if (itemId) {
                     qmLaunchApp(itemId);
                     return;
                 }
                 qmHomeActivate(zone, idx);
+            },
+            onToggleVpn: qmToggleVpn,
+            onToggleDefaultHome: function () {
+                if (qmLaunching) return;
+                qmSetHomeOnly(!qmHomeOnly);
             },
             onCloseDrawer: function () {
                 if (!qmHomeUI || qmLaunching) return;
@@ -1355,11 +1442,11 @@ function qmHomeMove(dx, dy) {
             qmHomeUI.focusIndex = (idx + dx + dockLen) % dockLen;
         } else if (dy > 0) {
             qmHomeUI.focusZone = 1;
-            qmHomeUI.focusIndex = Math.min(5, idx);
+            qmHomeUI.focusIndex = Math.min(6, idx);
         }
     } else if (z === 1) {
         if (dx !== 0) {
-            qmHomeUI.focusIndex = (idx + dx + 6) % 6;
+            qmHomeUI.focusIndex = (idx + dx + 7) % 7;
         } else if (dy < 0) {
             qmHomeUI.focusZone = 0;
             qmHomeUI.focusIndex = Math.min(dockLen - 1, idx);
@@ -1427,6 +1514,8 @@ function qmHomeActivate(zone, idx) {
             qmSetBt("lg", !qmLgOn);
         } else if (i === 5) {
             qmSetBt("haylou", !qmHaylouOn);
+        } else if (i === 6) {
+            qmToggleVpn();
         }
     } else if (z === 2) {
         var app = qmApps[i];

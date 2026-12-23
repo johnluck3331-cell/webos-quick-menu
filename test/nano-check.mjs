@@ -133,6 +133,12 @@ const uiObj = {
   sleepPrev: false,
   sleepNext: false,
   defaultHomeOn: false,
+  vpnState: 'disconnected',
+  vpnCountry: '',
+  vpnCountryCode: '',
+  vpnIp: '',
+  vpnQuota: '',
+  vpnLocation: '',
   wallpaperLabel: 'Aurora',
   wallpaperPrev: false,
   wallpaperNext: true,
@@ -164,6 +170,13 @@ const homeObj = {
   networkType: '',
   wallpaperUrl: '',
   wallpaperDimOn: false,
+  defaultHomeOn: false,
+  vpnState: 'disconnected',
+  vpnCountry: '',
+  vpnCountryCode: '',
+  vpnIp: '',
+  vpnQuota: '',
+  vpnLocation: '',
   lgSoundOn: false,
   haylouOn: false,
   inputs: [],
@@ -200,10 +213,10 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.2') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.1') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.2') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.1') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -288,6 +301,22 @@ const kfBox = {
         }));
       } else if (svc === 'com.webos.service.connectionmanager' && method === '/getstatus') {
         cb(JSON.stringify({ returnValue: true, wifi: { state: 'connected' }, wired: { state: 'disconnected' } }));
+      } else if (svc === 'org.webosbrew.hbchannel.service' && method === '/exec') {
+        const isDisc = /disconnect/.test(p.command || '');
+        cb(JSON.stringify({
+          returnValue: true,
+          stdoutString: JSON.stringify({
+            ok: true,
+            state: isDisc ? 'disconnected' : 'connected',
+            countryCode: isDisc ? '' : 'BG',
+            country: isDisc ? '' : 'Bulgaria',
+            location: isDisc ? '' : 'BG/SOF',
+            exitIp: isDisc ? '' : '45.58.214.72',
+            uptimeSecs: isDisc ? 0 : 120,
+            quota: isDisc ? '' : '53.7 GB left',
+            error: ''
+          })
+        }));
       } else if (svc === 'com.webos.service.btaudiosrc' && method === '/getPairedDevices') {
         cb(JSON.stringify({
           returnValue: true,
@@ -538,17 +567,56 @@ assert(kfBox.lunaCall.subs.has('com.webos.service.config/getConfigs'));
 assert(kfBox.lunaCall.subs.has('com.webos.applicationManager/getForegroundAppInfo'));
 assert(kfBox.lunaCall.subs.has('com.webos.service.tvpower/power/getPowerState'));
 
-// Toggle Row 7 (Obsidian Home) ON from Quick Menu -> persists quickmenu.homeOnly = true
+// Toggle Row 7 (WolfWire VPN) from Quick Menu via configd bridge (quickmenu.vpnStatus / quickmenu.vpnCmd)
+kfBox.init();
+kfBox.lunaCall.emit('com.webos.service.config', '/getConfigs', {
+  configs: {
+    'quickmenu.vpnStatus': {
+      ok: true,
+      state: 'connected',
+      countryCode: 'BG',
+      country: 'Bulgaria',
+      location: 'BG/SOF',
+      exitIp: '45.58.214.72',
+      quota: '53.7 GB left'
+    }
+  }
+});
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.open, true);
+assert.equal(uiObj.vpnState, 'connected');
+assert.equal(uiObj.vpnCountry, 'Bulgaria');
+assert.equal(uiObj.vpnCountryCode, 'BG');
 uiObj.focusRow = 7;
 uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
-assert.equal(uiObj.defaultHomeOn, true);
-assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.homeOnly'] === true));
+assert.equal(sendKey(kfBox.Qt.Key_Return, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.vpnState, 'disconnecting');
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && /^disconnect:/.test(c.p.configs['quickmenu.vpnCmd'] || '')));
+kfBox.lunaCall.emit('com.webos.service.config', '/getConfigs', {
+  configs: { 'quickmenu.vpnStatus': { ok: true, state: 'disconnected', countryCode: '', country: '', location: '', exitIp: '', quota: '' } }
+});
+assert.equal(uiObj.vpnState, 'disconnected');
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Return, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.vpnState, 'connecting');
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && /^connect:/.test(c.p.configs['quickmenu.vpnCmd'] || '')));
+kfBox.lunaCall.emit('com.webos.service.config', '/getConfigs', {
+  configs: { 'quickmenu.vpnStatus': { ok: true, state: 'connected', countryCode: 'BG', country: 'Bulgaria', location: 'BG/SOF', exitIp: '45.58.214.72', quota: '53.7 GB left' } }
+});
+assert.equal(uiObj.vpnState, 'connected');
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+
+// Toggle Obsidian Home default ON via tucked All Apps Drawer callback -> persists quickmenu.homeOnly = true
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, true);
+homeObj.callbacks.onToggleDefaultHome();
+assert.equal(homeObj.defaultHomeOn, true);
+assert.equal(uiObj.defaultHomeOn, true);
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.homeOnly'] === true));
 
 // With homeOnly=true, transitioning to com.webos.app.home auto-opens Obsidian Home
 homeObj.open = false;
@@ -629,12 +697,8 @@ kfBox.lunaCall.emit('com.webos.service.config', '/getConfigs', {
 assert.equal(homeObj.wallpaperUrl, 'file:///var/lib/webos-quick-menu/wallpapers/alps.jpg');
 assert.equal(uiObj.wallpaperLabel, 'Alps');
 
-// Turning Row 7 OFF restores stock LG Home and closes Obsidian Home
-assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
-assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
-uiObj.focusRow = 7;
-uiObj.focusCol = 0;
-assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+// Turning default Home OFF via tucked All Apps Drawer callback restores stock LG Home
+homeObj.callbacks.onToggleDefaultHome();
 assert.equal(uiObj.defaultHomeOn, false);
 assert.equal(homeObj.open, false);
 assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.homeOnly'] === false));

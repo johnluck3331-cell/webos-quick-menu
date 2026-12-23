@@ -20,8 +20,18 @@ glasshouse() {   # brings Glasshouse in line with the chosen parts
   case "$R" in *changed) $G/tvwebctl restart >/dev/null 2>&1; say "Glasshouse updated";; *same) [ -z "$NEW" ] || $G/tvwebctl restart >/dev/null 2>&1;; *) say "Glasshouse not changed: $R";; esac
   md5sum < $G/lib/routes.js > $ROOT/state/seen
 }
+vpn_bridge() {
+  BPID=$ROOT/state/wolfwire-bridge.pid
+  [ -f $BPID ] && kill "$(cat $BPID 2>/dev/null)" 2>/dev/null || true
+  rm -f $BPID
+  [ "$1" = off ] && return 0
+  if command -v node >/dev/null 2>&1 && [ -f $ROOT/tools/wolfwire-bridge.js ] && [ -d /var/lib/wolfwire ]; then
+    (setsid node $ROOT/tools/wolfwire-bridge.js </dev/null >/dev/null 2>&1 &)
+  fi
+}
 apply() {
   want menu && say "menu: $(sh $ROOT/quick-menu.sh on 2>&1)"
+  want menu && vpn_bridge on
   want splash && say "$(sh $ROOT/tweaks/splash.sh on 2>&1)"
   if want banner; then
     B=$(sh $ROOT/tweaks/banner.sh 2>&1); RC=$?; say "banner: $B"
@@ -59,6 +69,7 @@ case "$1" in
     [ -d $ROOT ] || { echo "not installed"; exit 0; }
     [ -f $ROOT/state/lg-sound.pid ] && kill "$(cat $ROOT/state/lg-sound.pid 2>/dev/null)" 2>/dev/null || true
     rm -f $ROOT/state/lg-sound $ROOT/state/lg-sound.addr $ROOT/state/lg-sound.pid
+    vpn_bridge off
     glasshouse off; sh $ROOT/tweaks/splash.sh off; sh $ROOT/tweaks/banner.sh off; echo "menu: $(sh $ROOT/quick-menu.sh remove)"
     rm -f $HOOK $ROOT/state/parts
     echo "Removed. $ROOT is no longer used, it still has your logos. Restart the TV before deleting it." ;;

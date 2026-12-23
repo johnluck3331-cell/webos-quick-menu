@@ -25,6 +25,13 @@ Item {
     property bool wallpaperDimOn: false
     property bool lgSoundOn: false
     property bool haylouOn: false
+    property bool defaultHomeOn: false
+    property string vpnState: "disconnected"
+    property string vpnCountry: ""
+    property string vpnCountryCode: ""
+    property string vpnIp: ""
+    property string vpnQuota: ""
+    property string vpnLocation: ""
 
     property var inputs: [
         { id: "HDMI_1", appId: "com.webos.app.hdmi1", label: "HDMI 1", signal: false, current: false },
@@ -229,6 +236,28 @@ Item {
                     ctx.moveTo(w * 0.62, h * 0.24)
                     ctx.lineTo(w * 0.34, h * 0.50)
                     ctx.lineTo(w * 0.62, h * 0.76)
+                    ctx.stroke()
+                } else if (g === "shield") {
+                    ctx.beginPath()
+                    ctx.moveTo(cx, h * 0.14)
+                    ctx.lineTo(w * 0.82, h * 0.27)
+                    ctx.lineTo(w * 0.80, h * 0.53)
+                    ctx.quadraticCurveTo(w * 0.76, h * 0.76, cx, h * 0.88)
+                    ctx.quadraticCurveTo(w * 0.24, h * 0.76, w * 0.20, h * 0.53)
+                    ctx.lineTo(w * 0.18, h * 0.27)
+                    ctx.closePath()
+                    ctx.stroke()
+                } else if (g === "home") {
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.16, h * 0.50)
+                    ctx.lineTo(cx, h * 0.20)
+                    ctx.lineTo(w * 0.84, h * 0.50)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.25, h * 0.47)
+                    ctx.lineTo(w * 0.25, h * 0.80)
+                    ctx.lineTo(w * 0.75, h * 0.80)
+                    ctx.lineTo(w * 0.75, h * 0.47)
                     ctx.stroke()
                 }
             }
@@ -457,6 +486,60 @@ Item {
                     anchors.fill: parent
                     enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
                     onClicked: qmHome.cb("onOpenQuickMenu")
+                }
+            }
+
+            // Live WolfWire VPN status pill (clickable Connect / Disconnect)
+            Rectangle {
+                id: topVpnPill
+                property bool isConnected: qmHome.vpnState === "connected"
+                property bool isBusy: qmHome.vpnState === "connecting" || qmHome.vpnState === "reconnecting" || qmHome.vpnState === "disconnecting"
+                height: 40 * qmHome.s
+                width: vpnPillRow.width + 26 * qmHome.s
+                radius: 20 * qmHome.s
+                color: isConnected ? "#B50E2D23" : (isBusy ? "#B52E2410" : "#9A121826")
+                border.width: Math.max(1, qmHome.s)
+                border.color: isConnected ? "#34D399" : (isBusy ? "#D9A441" : "#243048")
+                antialiasing: true
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on border.color { ColorAnimation { duration: 120 } }
+
+                Row {
+                    id: vpnPillRow
+                    anchors.centerIn: parent
+                    spacing: 8 * qmHome.s
+                    Loader {
+                        width: 17 * qmHome.s; height: 17 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: homeGlyphComp
+                        onLoaded: {
+                            item.glyph = "shield"
+                            item.iconColor = Qt.binding(function () {
+                                if (topVpnPill.isConnected) return "#34D399"
+                                if (topVpnPill.isBusy) return "#FBBF24"
+                                return qmHome.colMuted
+                            })
+                        }
+                    }
+                    Text {
+                        text: topVpnPill.isConnected
+                            ? (qmHome.vpnCountry && qmHome.vpnCountry.length > 0
+                                ? (qmHome.vpnCountryCode && qmHome.vpnCountryCode.length > 0 && qmHome.vpnCountry !== qmHome.vpnCountryCode
+                                    ? qmHome.vpnCountryCode + " · " + qmHome.vpnCountry
+                                    : qmHome.vpnCountry)
+                                : "VPN On")
+                            : (topVpnPill.isBusy ? (qmHome.vpnState === "disconnecting" ? "Stopping…" : "Connecting…") : "VPN Off")
+                        color: topVpnPill.isConnected ? "#DDFBEF" : (topVpnPill.isBusy ? "#FDE68A" : qmHome.colMuted)
+                        font.family: qmHome.family
+                        font.pixelSize: 15 * qmHome.s
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                    onClicked: qmHome.cb("onToggleVpn")
                 }
             }
 
@@ -824,7 +907,7 @@ Item {
                 id: hChip
                 property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === index
                 property bool isXbox: /xbox/i.test(modelData.label || "")
-                width: 210 * qmHome.s
+                width: 192 * qmHome.s
                 height: 64 * qmHome.s
                 radius: 32 * qmHome.s
                 scale: isFocused ? 1.04 : 1.0
@@ -905,7 +988,7 @@ Item {
         Rectangle {
             id: lgChip
             property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 4
-            width: 224 * qmHome.s
+            width: 204 * qmHome.s
             height: 64 * qmHome.s
             radius: 32 * qmHome.s
             scale: isFocused ? 1.04 : 1.0
@@ -956,7 +1039,7 @@ Item {
         Rectangle {
             id: haylouChip
             property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 5
-            width: 224 * qmHome.s
+            width: 198 * qmHome.s
             height: 64 * qmHome.s
             radius: 32 * qmHome.s
             scale: isFocused ? 1.04 : 1.0
@@ -1000,6 +1083,67 @@ Item {
                 enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
                 onEntered: qmHome.cb("onFocus", 1, 5)
                 onClicked: qmHome.cb("onActivateItem", 1, 5, "bt:haylou")
+            }
+        }
+
+        // 6: WolfWire VPN quick connect/disconnect chip
+        Rectangle {
+            id: vpnChip
+            property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 6
+            property bool isConnected: qmHome.vpnState === "connected"
+            property bool isBusy: qmHome.vpnState === "connecting" || qmHome.vpnState === "reconnecting" || qmHome.vpnState === "disconnecting"
+            width: 226 * qmHome.s
+            height: 64 * qmHome.s
+            radius: 32 * qmHome.s
+            scale: isFocused ? 1.04 : 1.0
+            color: isConnected ? (isFocused ? "#164234" : "#B00F2D23") : (isBusy ? "#B02E2410" : (isFocused ? "#1E2B42" : (qmHome.hasWallpaper ? "#A80C121F" : "#111723")))
+            border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
+            border.color: isFocused ? qmHome.colFocusBorder : (isConnected ? "#34D399" : (isBusy ? "#D9A441" : (qmHome.hasWallpaper ? "#32445F" : "#233046")))
+            antialiasing: true
+            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 90 } }
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 9 * qmHome.s
+                Loader {
+                    width: 21 * qmHome.s; height: 21 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                    sourceComponent: homeGlyphComp
+                    onLoaded: {
+                        item.glyph = "shield"
+                        item.iconColor = Qt.binding(function () {
+                            if (vpnChip.isConnected) return "#34D399"
+                            if (vpnChip.isBusy) return "#FBBF24"
+                            return vpnChip.isFocused ? qmHome.colText : qmHome.colMuted
+                        })
+                    }
+                }
+                Text {
+                    width: Math.min(implicitWidth, 138 * qmHome.s)
+                    elide: Text.ElideRight
+                    text: vpnChip.isConnected
+                        ? (qmHome.vpnCountry && qmHome.vpnCountry.length > 0 ? qmHome.vpnCountry : "VPN On")
+                        : (vpnChip.isBusy ? (qmHome.vpnState === "disconnecting" ? "Stopping…" : "Connecting…") : "VPN")
+                    color: (vpnChip.isFocused || vpnChip.isConnected) ? qmHome.colText : (vpnChip.isBusy ? "#FDE68A" : qmHome.colMuted)
+                    font.family: qmHome.family
+                    font.pixelSize: 17 * qmHome.s
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Rectangle {
+                    width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
+                    color: vpnChip.isConnected ? "#34D399" : (vpnChip.isBusy ? "#FBBF24" : "#34415A")
+                    anchors.verticalCenter: parent.verticalCenter
+                    antialiasing: true
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                onEntered: qmHome.cb("onFocus", 1, 6)
+                onClicked: qmHome.cb("onActivateItem", 1, 6, "vpn:toggle")
             }
         }
     }
@@ -1187,6 +1331,50 @@ Item {
                         }
                     }
                 }
+            }
+        }
+
+        // Advanced default-Home toggle tucked deep inside All Apps drawer (safe from accidental presses)
+        Rectangle {
+            id: drawerHomeDefPill
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 112 * qmHome.s
+            anchors.bottomMargin: 86 * qmHome.s
+            height: 40 * qmHome.s
+            width: drawerDefRow.width + 32 * qmHome.s
+            radius: 20 * qmHome.s
+            color: qmHome.defaultHomeOn ? "#162A44" : "#121824"
+            border.width: Math.max(1, qmHome.s)
+            border.color: qmHome.defaultHomeOn ? "#3A6EA8" : "#243147"
+            antialiasing: true
+
+            Row {
+                id: drawerDefRow
+                anchors.centerIn: parent
+                spacing: 8 * qmHome.s
+                Loader {
+                    width: 16 * qmHome.s; height: 16 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                    sourceComponent: homeGlyphComp
+                    onLoaded: {
+                        item.glyph = "home"
+                        item.iconColor = Qt.binding(function () { return qmHome.defaultHomeOn ? "#86C2FF" : qmHome.colSubtle })
+                    }
+                }
+                Text {
+                    text: qmHome.defaultHomeOn ? "Default Home: Obsidian" : "Default Home: LG Stock"
+                    color: qmHome.defaultHomeOn ? "#D4E8FF" : qmHome.colMuted
+                    font.family: qmHome.family
+                    font.pixelSize: 14 * qmHome.s
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: qmHome.drawerOpen && !qmHome.dimmed && !qmHome.launching
+                onClicked: qmHome.cb("onToggleDefaultHome")
             }
         }
     }
