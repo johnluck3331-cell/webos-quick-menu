@@ -10,11 +10,8 @@
 #     banner  hides LG's "HDMI 1" banner when changing inputs
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=/var/lib/webos-quick-menu; HOOK=/var/lib/webosbrew/init.d/94-quick-menu
 G=/var/lib/tvweb; LOG=$ROOT/state/log
-if [ -d /usr/palm/applications/com.webos.app.quicksettings ]; then
-  LGMENU=/usr/palm/applications/com.webos.app.quicksettings; MENU_ID=com.webos.app.quicksettings
-else
-  LGMENU=/usr/palm/applications/com.palm.app.settings; MENU_ID=com.palm.app.settings
-fi
+MENU_ID=io.github.johnluck3331.quickmenu.menu
+OV_TARGET=/media/developer/apps/usr/palm/applications/$MENU_ID
 say() { echo "$*"; [ -d $ROOT/state ] && echo "$(date '+%F %T') $*" >> $LOG; }
 want() { grep -qx "$1" $ROOT/state/parts 2>/dev/null; }
 glasshouse() {   # brings Glasshouse in line with the chosen parts
@@ -36,10 +33,9 @@ apply() {
 [ "$(id -u)" = 0 ] || { echo "run this as root on the TV"; exit 1; }
 case "$1" in
   boot)   # from the start-up hook, in the background. First what an input needs before it starts
-    want menu && [ -f /usr/lib/qml/QuickSettings/QuickSettings.qml ] && [ -f $ROOT/tweaks/QuickSettings.qml ] && ! grep -q " /usr/lib/qml/QuickSettings/QuickSettings.qml " /proc/mounts && mount --bind $ROOT/tweaks/QuickSettings.qml /usr/lib/qml/QuickSettings/QuickSettings.qml >/dev/null 2>&1
     want splash && sh $ROOT/tweaks/splash.sh on >/dev/null 2>&1; want banner && sh $ROOT/tweaks/banner.sh >/dev/null 2>&1
     for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-      luna-send -w 3000 -n 1 luna://com.webos.applicationManager/getAppInfo "{\"id\":\"$MENU_ID\"}" 2>/dev/null | grep -q '"returnValue": *true' && break; sleep 3
+      luna-send -w 3000 -n 1 luna://com.webos.applicationManager/getAppInfo '{"id":"com.palm.app.settings"}' </dev/null 2>/dev/null | grep -q '"returnValue": *true' && break; sleep 3
     done
     apply; tail -n 200 $LOG > $LOG.new && mv $LOG.new $LOG
     # Only stay resident watching Glasshouse if Glasshouse integration is active.
@@ -62,7 +58,7 @@ case "$1" in
     echo "version: $(cat $ROOT/VERSION)"; echo "parts: $(tr '\n' ' ' < $ROOT/state/parts)"; echo "menu: $(sh $ROOT/quick-menu.sh status)"; tail -n 5 $LOG ;;
   remove)
     [ -d $ROOT ] || { echo "not installed"; exit 0; }
-    glasshouse off; sh $ROOT/tweaks/splash.sh off; sh $ROOT/tweaks/banner.sh off; echo "menu: $(sh $ROOT/quick-menu.sh off)"
+    glasshouse off; sh $ROOT/tweaks/splash.sh off; sh $ROOT/tweaks/banner.sh off; echo "menu: $(sh $ROOT/quick-menu.sh remove)"
     rm -f $HOOK $ROOT/state/parts
     echo "Removed. $ROOT is no longer used, it still has your logos. Restart the TV before deleting it." ;;
   *)
@@ -72,13 +68,14 @@ case "$1" in
     [ -n "$PARTS" ] || PARTS=menu
     [ -s "$HERE/app/index.html" ] && [ -s "$HERE/quick-menu.sh" ] || { echo "the project is incomplete, download it again"; exit 1; }
     case "$PARTS" in *home*) [ -f $G/lib/home.js ] || { echo "home needs Glasshouse, which is not installed"; exit 1; } ;; esac
-    [ -d $LGMENU ] || { echo "this TV has no settings app this menu could replace"; exit 1; }
     mkdir -p $ROOT/state $ROOT/splash
     if [ "$HERE" != $ROOT ]; then
       # Everything is copied before anything in use is touched. Your logos (app/mine) stay.
       rm -rf "${ROOT:?}/new"; mkdir $ROOT/new && cp -R "$HERE/app" "$HERE/glasshouse" "$HERE/logo-page" "$HERE/tools" "$HERE/tweaks" "$HERE/splash/presets" $ROOT/new/ || { rm -rf "${ROOT:?}/new"; echo "copy failed, is the TV's storage full?"; exit 1; }
       [ -d $ROOT/app/mine ] && { mkdir -p $ROOT/new/app/mine; cp -R $ROOT/app/mine/. $ROOT/new/app/mine/; }
-      grep -q " $LGMENU " /proc/mounts && sh "$HERE/quick-menu.sh" off >/dev/null
+      if grep -qE " ($OV_TARGET|/usr/palm/applications/com\.palm\.app\.settings) " /proc/mounts; then
+        sh "$HERE/quick-menu.sh" off >/dev/null
+      fi
       rm -rf "${ROOT:?}/old"; mkdir $ROOT/old; mv $ROOT/app $ROOT/glasshouse $ROOT/logo-page $ROOT/tools $ROOT/tweaks $ROOT/splash/presets $ROOT/old/ 2>/dev/null
       mv $ROOT/new/presets $ROOT/splash/presets && mv $ROOT/new/* $ROOT/ && rm -rf "${ROOT:?}/new" "${ROOT:?}/old"
       cp "$HERE/quick-menu.sh" "$HERE/install.sh" "$HERE/LICENSE" "$HERE/VERSION" $ROOT/

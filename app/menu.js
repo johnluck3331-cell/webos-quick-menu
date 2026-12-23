@@ -973,7 +973,7 @@
   function readAbout() { TV.about().then(function (a) { seenTv = a; updateAll(); }); }
 
   /* ---- opening and closing ---- */
-  var opened = false, closing = 0, leaving = null, going = '', ticking = 0, active = 0;
+  var opened = false, openedAt = 0, closing = 0, leaving = null, going = '', ticking = 0, active = 0;
   // After two minutes without a press the TV closes any menu for good, and the next opening has to load it again:
   // it goes away by itself just before, and stays ready.
   var IDLE = 108000;
@@ -1062,7 +1062,7 @@
     var mine = ++session;
     clearTimeout(closing);
     if (leaving) { TV.hide(); leaving(); arrive(); }   // reopened before the slide ended: the chosen input still has to come up
-    opened = true; moved = ready = false; letGo();
+    opened = true; openedAt = Date.now(); moved = ready = false; letGo();
     // What the TV decided while the menu was hidden is there from the first picture.
     if (unsure && calm()) { var was = ctx.pictureMode; trust(); if (was !== ctx.pictureMode) updateAll(); }
     else if (unsure) { clearTimeout(calmTimer); calmTimer = setTimeout(decided, 100); }
@@ -1116,7 +1116,7 @@
       if (cfg.residency !== 'close') TV.hide();
       if (action) action().catch(function () {});
       arrive(); rest(); keep('quickMenuSeen', seen); file();
-      if (cfg.residency === 'close') TV.close();
+      if (cfg.residency === 'close') setTimeout(function () { TV.close(); }, 60);
     }, delay || SLIDE_OUT + 20);
   }
   function leaveTo(appId) {
@@ -1166,12 +1166,19 @@
     if (mode === 'full' && !list) zone = i.classList.contains('tab') ? 'rail' : 'page';
     setFocus(i);
   });
+  var outsideDown = false;
   document.addEventListener('mousedown', function (e) {
+    outsideDown = opened && !hit(e.target, '.panel');
     var i = opened && hit(e.target, '.item');
     if (i && i.row && i.row.usable() && canHold(i.row)) hold(i.row);
   });
-  // After the click, which does not come when the row under the pointer was removed.
-  document.addEventListener('mouseup', function () { setTimeout(letGo, 0); });
+  // After the click, which does not come when the row under the pointer was removed or Magic Remote pointer jitters.
+  document.addEventListener('mouseup', function (e) {
+    var dismiss = outsideDown && opened && !hit(e.target, '.panel');
+    outsideDown = false;
+    setTimeout(letGo, 0);
+    if (dismiss) close();
+  });
   document.addEventListener('click', function (e) {
     var long = held === -1;
     letGo();
@@ -1187,20 +1194,20 @@
   function onRelaunch(e) {
     var p = (e && e.detail) || (typeof e === 'string' ? (function () { try { return JSON.parse(e); } catch (x) { return {}; } })() : e) || {};
     if (p.preload) return;
-    if (opened) close(); else open(p.view);
+    if (opened) {
+      if (Date.now() - openedAt > 300) close();
+    } else {
+      open(p.view);
+    }
   }
   document.addEventListener('webOSRelaunch', onRelaunch);
-  window.Mojo = window.Mojo || {};
-  window.Mojo.relaunch = onRelaunch;
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && opened) {
       opened = ready = false; waiting = []; endLive(); clearInterval(ticking); clearTimeout(closing);
       document.body.classList.remove('open');
       if (leaving) { leaving(); arrive(); } else remember();
       rest();
-    } else if (!document.hidden && !opened) {
-      var p = TV.launchParams();
-      if (!p.preload) open(p.view);
+      if (cfg.residency === 'close') setTimeout(function () { TV.close(); }, 60);
     }
   });
 

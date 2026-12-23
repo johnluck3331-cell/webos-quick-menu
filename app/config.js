@@ -11,9 +11,10 @@ window.MENU_CONFIG = {
   recognise: function (name) {
     var presets = this.presets;
     return Object.keys(presets).filter(function (k) { return presets[k].match.test(name || ''); })[0] || '';
-  }
+  },
+  // On webOS 6.5 (75NANO913PA), PalmSystem.hide() leaves overlay windows capturing Home focus; closing on dismiss releases focus cleanly with 0 MB idle RAM.
+  residency: 'close'
   // inputs: { HDMI_1: { name: 'Projector', logo: 'logos/box.svg', h: 48, hidden: false } },   // when there is no logo page
   // lang: 'en',              // 'en' or 'pt'; defaults to the TV's language
-  // brightnessStep: 5,
-  // residency: 'hide'        // 'hide' keeps the page loaded between openings, 'close' does not
+  // brightnessStep: 5
 };

@@ -52,7 +52,7 @@ file('assets/ui.html', logos ? [logos] : []);
 file('lib/home.js', logos ? [
   { what: 'Settings tile', at: 'var LG_SIDEBAR_APPS = [\n', add: line("  { id: 'com.palm.app.settings', icon: true, overlay: true },") },
   { what: 'Settings tile opening this menu', at: "      launchApp(id, opened('app', id, cb));", before: true,
-    add: line("      if (id === 'com.palm.app.settings' && / \\/usr\\/palm\\/applications\\/com\\.(?:webos\\.app\\.quicksettings|palm\\.app\\.settings) /.test(require('fs').readFileSync('/proc/mounts', 'utf8'))) return launch(require('fs').existsSync('/usr/palm/applications/com.webos.app.quicksettings') ? 'com.webos.app.quicksettings' : 'com.palm.app.settings', { view: 'full' }, opened('app', id, cb));") }] : [], true);
+    add: line("      if (id === 'com.palm.app.settings' && / \\/media\\/developer\\/apps\\/usr\\/palm\\/applications\\/io\\.github\\.johnluck3331\\.quickmenu\\.menu /.test(require('fs').readFileSync('/proc/mounts', 'utf8'))) return launch('io.github.johnluck3331.quickmenu.menu', { view: 'full' }, opened('app', id, cb));") }] : [], true);
 file('lib/routes.js', has('page') ? [{ what: 'logo page', at: '  if (handleStaticRoute(req, res, u, pathname) !== NOT_HANDLED) return;\n',
   add: line("  if (/^\\/(api\\/)?quick-menu(\\/|$)/.test(pathname)) { try { return require('" + ROOT + "/logo-page/server.js').handle(req, res, pathname, { allowed: authed(u.query, req), body: readJsonBody }); } catch (e) { return send(res, 500, JSON.stringify({ ok: false, error: 'quick menu: ' + e.message })); } }") }] : [], true);
 problems.forEach(function (p) { console.log('note: ' + p); });

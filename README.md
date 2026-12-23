@@ -4,7 +4,7 @@ A fast, ultra-light replacement for the quick menu and settings of rooted LG web
 
 ### 75NANO913PA (`webOS 6.5.3` / `03.53.45`) Optimizations (Live-Verified)
 
-- **Native webOS 6.5 Hook (`com.palm.app.settings` + `QuickSettings.qml`):** Replaces LG's slow Enact/React Settings overlay cleanly via bind-mount (with locale entrypoints `index.multi.html` and zero `blockSystemApp` dependency), redirects the Magic Remote Settings button via a lightweight `QuickSettings.qml` shim, and keeps stock LG Settings accessible anytime under *Info → Open LG settings* (auto-restoring Quick Menu when closed).
+- **Native webOS 6.5 Settings Button Split (`surface-manager` KeyFilter + Standalone Overlay App):** Short-pressing the Magic Remote Settings button opens/toggles **Quick Menu** (`io.github.johnluck3331.quickmenu.menu`) via a hot-reloaded `com.webos.surfacemanager.keyFilters` filter (coexisting cleanly with Glasshouse). Long-pressing the Settings button (≥600ms) opens **stock LG Settings** (`com.palm.app.settings`), which stays 100% untouched. Real `window.close()` dismissal prevents overlay focus leaks on the Home screen and leaves 0 MB idle RAM when closed.
 - **IPS FALD Anti-Blooming Palette (`#0b0d12` / `#151924`) & Chromium 79 Focus Rings:** Tuned for the 75" IPS Full-Array Local Dimming panel, using rounded `border` focus rings (`border-radius: 16px`) instead of Chromium 94+ `outline`.
 - **Zero OLED / Dead-Key Bloat:** Stripped all OLED controls (`oledepl`, `panelUsageTime`, `screenShift`, `logoLuminanceAdjust`, `motionProOLED`) and dead newer-SoC keys (`gameAdjust*`, `enableALLM`, `fpsCounter`, `qmsVrr`, `screenSaverTimer`, `gammaLevel`, object `blackLevel`) so every Luna settings batch is small, fast, and works identically in Film and Game Optimizer modes.
 - **webOS 6.5 Hardware & Service Fixes:** Uses `hdmiPlugIn` for active HDMI signal dots, detects 5 GHz Wi-Fi via `connectedChannel > 14`, exposes paired Bluetooth audio devices (`bt_audio` with `display:false`), sends `{"standbyMode":"active"}` to `turnOffScreen`, fixes `PalmServiceBridge` timeout handle leaks, adds Xbox auto-recognition, and ships PNG-only HDMI splashes + `SimpleBanner.qml` hiding (`5a883baf9a1e9573a1bcffdc66112f4c`).
@@ -70,7 +70,8 @@ LG's network settings are a separate app: it covers the whole screen, and what y
 
 | Button | What it does |
 |---|---|
-| **Settings** | opens the menu, and closes it from anywhere |
+| **Settings (short press)** | opens Quick Menu, and closes it from anywhere |
+| **Settings (long press)** | opens stock LG Settings |
 | **Up, down** | move between the rows, and from the last one on to the first. The gear is one press up from the top inputs |
 | **Left, right** | change the selected setting. Hold to go through long sliders faster |
 | **OK** | turns a switch on or off, or opens the list of all the choices |

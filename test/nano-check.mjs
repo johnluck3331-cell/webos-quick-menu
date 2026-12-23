@@ -51,7 +51,7 @@ function collect(dir, ext) {
 }
 
 // 1. Chromium 79 static checks + JS parse verification + zero-OLED check
-for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page']) {
+for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page', 'tweaks']) {
   const fullDir = path.join(ROOT, dir);
   for (const f of collect(fullDir, '.js')) {
     const src = fs.readFileSync(f, 'utf8');
@@ -113,8 +113,16 @@ assert(!/\.item\{[^}]*outline:/.test(cssSrc), 'style.css must use border (not ou
 const sysInfo = await box.demoCall('com.webos.service.tv.systemproperty/getSystemInfo', {});
 assert.equal(sysInfo.modelName, '75NANO913PA');
 
-// 3. Verify shell scripts have LF line endings
-for (const sh of [path.join(ROOT, 'install.sh'), path.join(ROOT, 'quick-menu.sh'), ...collect(path.join(ROOT, 'tweaks'), '.sh')]) {
+// Verify standalone overlay appinfo + close residency for webOS 6.5 Home focus safety
+const ovInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/appinfo.json'), 'utf8'));
+assert.equal(ovInfo.id, 'io.github.johnluck3331.quickmenu.menu');
+assert.equal(ovInfo.defaultWindowType, 'overlay');
+assert.equal(ovInfo.transparent, true);
+assert.equal(!!ovInfo.handlesRelaunch, false);
+assert.equal(box.MENU_CONFIG.residency, 'close');
+
+// 3. Verify shell scripts and keyfilter JS have LF line endings
+for (const sh of [path.join(ROOT, 'install.sh'), path.join(ROOT, 'quick-menu.sh'), ...collect(path.join(ROOT, 'tweaks'), '.sh'), ...collect(path.join(ROOT, 'tweaks'), '.js')]) {
   const bytes = fs.readFileSync(sh);
   assert.equal(bytes.includes('\r'), false, `${path.relative(ROOT, sh)} must use LF line endings`);
 }
