@@ -4,10 +4,10 @@ A fast, ultra-light replacement for the quick menu and settings of rooted LG web
 
 ### 75NANO913PA (`webOS 6.5`) Optimizations
 
-- **IPS FALD Anti-Blooming Theme (`NanoCell Slate` `#0b0d12`):** Reduces Full-Array Local Dimming backlight haloing around text and focus rings on the 75" IPS panel, with `Pure Black (#000)` still toggleable under *This menu > Background*.
-- **NanoCell & webOS 6.5 Controls:** Exposes `Local dimming`, `HDMI black level`, `Motion Pro`, `Instant game response` (ALLM on HDMI 3 & 4), and per-port `HDMI Deep Color`, while automatically hiding OLED-only `Pixel cleaning` and labeling brightness accurately as **Backlight**.
+- **IPS FALD Anti-Blooming Palette (`#0b0d12` / `#151924`):** Engineered for 75" IPS Full-Array Local Dimming to avoid backlight haloing around text and focus borders; all OLED pure-black theme branching is removed.
+- **Pure NanoCell & webOS 6.5 Controls:** Exposes `Local dimming`, `HDMI black level`, `Motion Pro`, `Instant game response` (ALLM on HDMI 3 & 4), and per-port `HDMI Deep Color`, while stripping all OLED-specific and newer-SoC bloat (`oledepl` pixel cleaning, panel usage hours, screen shift, static logo dimming, OLED Motion, QMS-VRR, Expression Enhancer, Near Black Detail, Dark Room mode) so Luna settings queries are smaller and faster.
 - **HDMI 2.1 / 2.0 Port Info:** Shows active HDMI port capability on Info (`HDMI 3`: HDMI 2.1 · 4K 120Hz · eARC; `HDMI 4`: HDMI 2.1 · 4K 120Hz; `HDMI 1/2`: HDMI 2.0 · 4K 60Hz).
-- **α7 Gen4 & Chromium 79 Speed:** Removes `{ willReadFrequently: true }` software canvas penalties, debounces background panel pre-reads during bar navigation, syncs overlay visibility cleanly with `visibilitychange`, and adds webOS 6.5 power/reboot/launcher fallbacks.
+- **α7 Gen4 & Chromium 79 Speed:** Removes `{ willReadFrequently: true }` software canvas penalties, removes early panel-info/usage polling on open, debounces background panel pre-reads during bar navigation, syncs overlay visibility cleanly with `visibilitychange`, and adds webOS 6.5 power/reboot/launcher fallbacks.
 - **webOS 6.5 Safe Packaging:** `.ipk` builder enforces LF line endings on shell scripts, POSIX BusyBox `dd` / `command -v` checks, and points updates to `johnluck3331-cell/webos-quick-menu`.
 
 ![The menu on an Apple TV, the full panel, a change to a PlayStation 5 with its gaming view, and Glasshouse Home](docs/tour.gif)
@@ -23,7 +23,7 @@ One take on the real TV, at real speed. It was only retouched to hide personal d
 - **Everything on one page.** Inputs, brightness, picture mode, sound and sleep timer: change them right there, without going through submenus.
 - **You see everything.** Resolution, refresh rate, HDR format, Dolby, VRR and low latency are always at the bottom of the menu.
 - **Better design.** One consistent look, made to be read from the couch.
-- **Black, made for OLED.** The background is real black: those pixels are off.
+- **Anti-blooming IPS FALD design.** Deep slate surface tuned for NanoCell local dimming zones.
 
 ### I already have Glasshouse. Why would I need this?
 
@@ -37,7 +37,7 @@ One take on the real TV, at real speed. It was only retouched to hide personal d
 
 ### Quick menu
 
-Inputs with their logos, OLED brightness, picture mode, sound, screen off and sleep timer, plus up to three settings [you choose](#add-your-own-settings). It remembers each input and opens with the right view at once. A dot on an input means that its device is on and sending a picture.
+Inputs with their logos, backlight, picture mode, sound, screen off and sleep timer, plus up to three settings [you choose](#add-your-own-settings). It remembers each input and opens with the right view at once. A dot on an input means that its device is on and sending a picture.
 
 ![The quick menu on an Apple TV, and the gaming view on a PlayStation 5 and a Switch 2](docs/quick-menu.png)
 
@@ -101,7 +101,7 @@ The panel has a page for the menu itself. Too much white in a dark room? Turn it
 |---|---|
 | **Menu brightness** | how bright the white of the menu is, from 30 to 100 |
 | **Shrink while adjusting** | leaves only the row you are changing on the screen, so you can see the picture |
-| **Brightness step** | how far each press moves OLED brightness: 1, 2, 5 or 10 |
+| **Brightness step** | how far each press moves backlight: 1, 2, 5 or 10 |
 | **Language** | the TV's own by default, or English or Brazilian Portuguese |
 
 ## Speed
@@ -157,7 +157,7 @@ Glasshouse keeps working as before, and `remove` takes all of this out again. Th
 
 | | |
 |---|---|
-| **Tested** | Forked & optimized for **LG 75NANO913PA (webOS 6.5, Chromium 79)**; upstream tested on LG C5 (webOS 11.2 OLED) with Homebrew Channel |
+| **Tested** | Forked & stripped of OLED features specifically for **LG 75NANO913PA (webOS 6.5, Chromium 79)**; upstream originally tested on LG C5 (webOS 11.2) |
 | **Not tested** | everything else |
 
 That Glasshouse runs on your TV does **not** mean this will: it replaces one of LG's own apps and reads settings that differ between models and webOS versions. If you try it, please open a *TV report* issue, also when everything works. Rooting is required.
@@ -173,7 +173,7 @@ You need a rooted TV with [Homebrew Channel](https://github.com/webosbrew/webos-
 ### With the remote, no SSH
 
 1. On the TV, open **Homebrew Channel**, go to its settings (the gear) and choose **Add repository**.
-2. Type this address: `https://johnluck3331-cell.github.io/webos-quick-menu/tv.json` (or install `dist/io.github.johnluck3331.quickmenu_1.2.0_all.ipk` directly via webOS Dev Manager)
+2. Type this address: `https://johnluck3331-cell.github.io/webos-quick-menu/tv.json` (or install `dist/io.github.johnluck3331.quickmenu_1.2.1_all.ipk` directly via webOS Dev Manager)
 3. Go back to the list, open **Quick Menu** and install it.
 4. Open the new **Quick Menu** app and choose:
    - **Install without Glasshouse:** the menu, the black screens and no input banner. Glasshouse is not needed, and not touched if you have it.

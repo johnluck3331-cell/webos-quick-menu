@@ -42,7 +42,6 @@ for(const lang of [process.argv[2]]){
   for(let i=0;i<30;i++)await p.keyboard.press(['ArrowDown','ArrowRight','Enter','ArrowLeft','Escape','ArrowUp'][(i*7)%6]); await p.waitForTimeout(700);
   for(let i=0;i<6&&!(await p.evaluate(()=>!document.querySelector('#quick').classList.contains('away')));i++)await K('Escape'); await p.evaluate(()=>{Menu.isOpen()||Menu.open()}); await p.waitForTimeout(400); for(let i=0;i<12&&!(await p.evaluate(()=>document.querySelector('.focus').classList.contains('gear')));i++)await K('ArrowDown'); await K('Enter');
   await go('menu','Shrink while adjusting'); await K('Enter'); await go('picture','Contrast'); await K('ArrowLeft'); ok('shrinks',await p.evaluate(()=>document.querySelector('#full').classList.contains('solo'))); await shot('solo'); await p.waitForTimeout(1600); await K('ArrowRight');await p.waitForTimeout(1700);ok('grows back',!(await p.evaluate(()=>document.querySelector('#full').classList.contains('solo'))));
-  await go('info','Pixel cleaning'); await K('Enter'); await shot('clean'); await K('Escape');
   await go('network','Living room'); await go('network','IP address'); await shot('fixed');
   await go('info','Restart the TV'); await K('Enter'); ok('restart asks',(await F())==='Cancel'); await K('Enter');
  }

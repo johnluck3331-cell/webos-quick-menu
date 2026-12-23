@@ -120,24 +120,18 @@
   }
 
   /* This menu's own settings go through the same rows as the TV's. */
-  var own = { menuTheme: 'nano', menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', pins: [] };
+  var own = { menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', pins: [] };
   Object.assign(own, recollect('quickMenu'));
   vals.menu = own;
-  desc.menu = { menuTheme: choice(['nano', 'black']), menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']) };
+  desc.menu = { menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']) };
   function applyOwn() {
-    var k = own.menuBrightness / 100, root = document.documentElement.style, black = own.menuTheme === 'black';
-    document.documentElement.classList.toggle('theme-black', black);
+    var k = own.menuBrightness / 100, root = document.documentElement.style;
     function grey(r, g, b) { return 'rgb(' + [r, g, b].map(function (x) { return Math.round(x * k); }).join(',') + ')'; }
-    if (black) {
-      root.setProperty('--fg', grey(236, 231, 223)); root.setProperty('--dim', grey(168, 164, 158)); root.setProperty('--faint', grey(119, 115, 109)); root.setProperty('--line', grey(74, 71, 68));
-    } else {
-      root.setProperty('--fg', grey(234, 236, 239)); root.setProperty('--dim', grey(142, 149, 162)); root.setProperty('--faint', grey(94, 102, 115)); root.setProperty('--line', grey(45, 51, 66));
-    }
-    root.setProperty('--logo', k);
+    root.setProperty('--fg', grey(234, 236, 239)); root.setProperty('--dim', grey(142, 149, 162));
+    root.setProperty('--faint', grey(94, 102, 115)); root.setProperty('--line', grey(45, 51, 66)); root.setProperty('--logo', k);
     Labels.use(own.language);
   }
   function saveOwn() { keep('quickMenu', own); applyOwn(); }
-  function isOledModel() { var m = seenTv && seenTv.system && seenTv.system.modelName; return /^OLED/i.test(m || ''); }
 
   /* ---- rows that are not a setting: what each shows (null hides it) and what OK does ---- */
   function plain(s) { var e = el(''); e.textContent = s; return e.innerHTML ? '<span class="value">' + e.innerHTML + '</span>' : null; }
@@ -158,18 +152,14 @@
     resolution: { show: video(function (v) { return v.width + ' × ' + v.height + ' · ' + Math.round(v.frameRate) + ' Hz'; }) },
     hdmiPort: { show: function () {
       var m = /^hdmi(\d)/i.exec(ctx.input); if (!m) return null;
-      var n = Number(m[1]), model = (seenTv && seenTv.system && seenTv.system.modelName) || '';
-      if (/nano9/i.test(model)) return plain('HDMI ' + n + (n >= 3 ? (n === 3 ? ' · HDMI 2.1 · 4K 120Hz · eARC' : ' · HDMI 2.1 · 4K 120Hz') : ' · HDMI 2.0 · 4K 60Hz'));
-      return plain('HDMI ' + n);
+      var n = Number(m[1]);
+      return plain('HDMI ' + n + (n >= 3 ? (n === 3 ? ' · HDMI 2.1 · 4K 120Hz · eARC' : ' · HDMI 2.1 · 4K 120Hz') : ' · HDMI 2.0 · 4K 60Hz'));
     } },
     format: { show: video(function (v, i) { return String(i.pixelEncoding || '').replace(/(YCbCr)(\d)(\d)(\d)/, '$1 $2:$3:$4'); }) },
     range: { show: video(function (v, i) { return rangeName(i.hdrType); }) },
     variable: { show: function () { return live.video && live.video.connectedSource === 'HDMI' ? plain(vrr() ? (/sync/i.test(vrr()) ? vrr() : 'VRR') : Labels.value('', 'off')) : null; } },
-    usage: { show: function () { var u = seenTv && seenTv.usage; return u > 0 ? plain(Math.floor(u / 6).toLocaleString() + ' h') : null; } },
     model: { show: function () { return seenTv ? plain((seenTv.system.modelName || '').split('.')[0]) : null; } },
     software: { show: function () { return seenTv ? plain([seenTv.system.firmwareVersion, seenTv.system.sdkVersion && 'webOS ' + seenTv.system.sdkVersion.replace(/\.0$/, '')].filter(Boolean).join(' · ')) : null; } },
-    cleanPixels: { show: function () { return isOledModel() ? '' : null; }, press: function (s, row) { ask(row, row.label(), Labels.help('cleanPixels'), Labels.name('cleanNow'), function () { closeList(); TV.cleanPixels(false).catch(function () {}); });
-      option(Labels.name('cleanFull'), function () { closeList(); TV.cleanPixels(true).catch(function () {}); }); } },
     restart: { show: function () { return ''; }, press: function (s, row) { ask(row, row.label(), Labels.help('restart'), Labels.name('restartNow'), function () { close(TV.restart); }); } }
   };
 
@@ -813,7 +803,6 @@
       return heard.length === first.length ? Promise.all(heard).then(function () { arrived(mine); }) : null;
     }; }).concat([function () { startLive(); },
       function () { return of('sound').then(updateAll); }, function () { return of('time').then(updateAll); },
-      function () { return seenTv.system && seenTv.system.modelName ? null : readAbout(); },
       Net.status,
       function () { return TV.clock().then(function (r) { region = r; drawClock(); }).catch(function () {}); }
     ]);
@@ -980,13 +969,7 @@
 
   /* ---- about the picture and the TV ---- */
   var seenTv = { video: null, system: {} };
-  function readAbout() {
-    return TV.about().then(function (a) {
-      seenTv = a;
-      window.MENU_IS_OLED = isOledModel();
-      updateAll();
-    });
-  }
+  function readAbout() { TV.about().then(function (a) { seenTv = a; updateAll(); }); }
 
   /* ---- opening and closing ---- */
   var opened = false, closing = 0, leaving = null, going = '', ticking = 0, active = 0;

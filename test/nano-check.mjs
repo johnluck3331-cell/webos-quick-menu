@@ -24,6 +24,22 @@ const CSS_FORBIDDEN = [
   [/:has\s*\(/g, ':has() unsupported in Chromium 79']
 ];
 
+const OLED_FORBIDDEN = [
+  /cleanPixels/i,
+  /oledepl/i,
+  /panelUsageTime/i,
+  /getPanelUsageTime/i,
+  /screenShift/i,
+  /logoLuminanceAdjust/i,
+  /motionProOLED/i,
+  /theme-black/i,
+  /menuTheme/i,
+  /OLED brightness/i,
+  /Brilho OLED/i,
+  /OLED Motion/i,
+  /Pixel cleaning/i
+];
+
 function collect(dir, ext) {
   const out = [];
   for (const name of fs.readdirSync(dir)) {
@@ -34,7 +50,7 @@ function collect(dir, ext) {
   return out;
 }
 
-// 1. Chromium 79 static checks + JS parse verification for all TV-side JS/CSS files
+// 1. Chromium 79 static checks + JS parse verification + zero-OLED check
 for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page']) {
   const fullDir = path.join(ROOT, dir);
   for (const f of collect(fullDir, '.js')) {
@@ -44,6 +60,9 @@ for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page']) {
       for (const [pat, msg] of JS_FORBIDDEN) {
         assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: ${msg}`);
       }
+      for (const pat of OLED_FORBIDDEN) {
+        assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: OLED symbol ${pat} must be removed`);
+      }
     }
   }
   if (dir === 'app' || dir === 'tv-app') {
@@ -51,6 +70,9 @@ for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page']) {
       const src = fs.readFileSync(f, 'utf8');
       for (const [pat, msg] of CSS_FORBIDDEN) {
         assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: ${msg}`);
+      }
+      for (const pat of OLED_FORBIDDEN) {
+        assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: OLED style ${pat} must be removed`);
       }
     }
   }
@@ -67,19 +89,20 @@ box.Labels.use('en');
 assert.equal(box.Labels.name('backlight'), 'Backlight');
 assert.equal(box.Labels.name('localDimming'), 'Local dimming');
 assert.equal(box.Labels.name('blackLevel'), 'HDMI black level');
-assert.equal(box.Labels.value('menuTheme', 'nano'), 'NanoCell Slate');
-box.MENU_IS_OLED = true;
-assert.equal(box.Labels.name('backlight'), 'OLED brightness');
-box.MENU_IS_OLED = false;
 
 const pictureKeys = box.PAGES.find((p) => p.id === 'picture').rows.map((r) => r.k);
 assert(pictureKeys.includes('localDimming'), 'Picture page must expose localDimming');
 const toneKeys = box.PAGES.find((p) => p.id === 'tone').rows.map((r) => r.k);
 assert(toneKeys.includes('blackLevel'), 'Tone page must expose blackLevel');
+assert(!toneKeys.includes('expressionEnhancer') && !toneKeys.includes('nearBlackDetail'), 'Tone page must not carry OLED/newer-SoC keys');
+const motionKeys = box.PAGES.find((p) => p.id === 'motion').rows.map((r) => r.k);
+assert(motionKeys.includes('motionPro') && !motionKeys.includes('motionProOLED'), 'Motion page uses NanoCell motionPro only');
 const gamingKeys = box.PAGES.find((p) => p.id === 'gaming').rows.map((r) => r.k);
-assert(gamingKeys.includes('instantGameResponse'), 'Gaming page must expose instantGameResponse');
-const menuKeys = box.PAGES.find((p) => p.id === 'menu').rows.map((r) => r.k);
-assert(menuKeys.includes('menuTheme'), 'Menu page must expose menuTheme');
+assert(gamingKeys.includes('instantGameResponse') && !gamingKeys.includes('qmsVrr'), 'Gaming page tuned for webOS 6.5');
+const tvKeys = box.PAGES.find((p) => p.id === 'tv').rows.map((r) => r.k);
+assert(!tvKeys.includes('screenShift') && !tvKeys.includes('logoLuminanceAdjust'), 'TV page has no OLED burn-in keys');
+const infoActs = box.PAGES.find((p) => p.id === 'info').rows.map((r) => r.act);
+assert(!infoActs.includes('cleanPixels') && !infoActs.includes('usage'), 'Info page has no OLED pixel clean or usage');
 
 const sysInfo = await box.demoCall('com.webos.service.tv.systemproperty/getSystemInfo', {});
 assert.equal(sysInfo.modelName, '75NANO913PA');

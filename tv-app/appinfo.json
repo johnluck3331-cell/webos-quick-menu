@@ -1,6 +1,6 @@
 {
   "id": "io.github.johnluck3331.quickmenu",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "vendor": "webos-quick-menu-nano913pa",
   "type": "web",
   "main": "index.html",

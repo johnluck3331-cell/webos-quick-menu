@@ -1,6 +1,6 @@
 {
   "id": "com.webos.app.quicksettings",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "vendor": "quick-menu-nano913pa",
   "type": "web",
   "main": "index.html",

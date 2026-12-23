@@ -134,7 +134,6 @@
     var out = { video: null, system: {} };
     return Promise.all([
       soft(call('com.webos.service.videooutput/getStatus')).then(function (r) { out.video = onScreen(r); }),
-      soft(call('com.webos.service.panelcontroller/getPanelUsageTime', { subscribe: false })).then(function (r) { out.usage = r.panelUsageTime; }),
       soft(call('com.webos.service.tv.systemproperty/getSystemInfo', { keys: ['modelName', 'firmwareVersion', 'sdkVersion'] })).then(function (r) { out.system = r; })
     ]).then(function () { return out; });
   }
@@ -189,7 +188,6 @@
 
   root.TV = {
     net: net, bt: bt, about: about, live: live, watch: watch, clock: clock, resetPicture: resetPicture,
-    cleanPixels: function (full) { return call('com.webos.service.oledepl/setPixelRefresherMode', { mode: full ? 'start_now' : 'light' }); },
     restart: function () {
       return call('com.webos.service.tvpower/power2/reboot', { reason: 'micomReset' }).catch(function () {
         return call('com.webos.service.tvpower/power/reboot', { reason: 'micomReset' });
