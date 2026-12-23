@@ -13,16 +13,16 @@
       "shortDescription": "A fast quick menu tuned for the LG 75NANO913PA (webOS 6.5, IPS FALD) on the Settings button of your remote.",
       "manifest": {
         "id": "io.github.johnluck3331.quickmenu",
-        "version": "2.1.0",
+        "version": "2.1.1",
         "type": "web",
         "title": "Quick Menu",
         "appDescription": "A fast quick menu tuned for the LG 75NANO913PA (webOS 6.5, IPS FALD) on the Settings button of your remote.",
         "iconUri": "https://raw.githubusercontent.com/johnluck3331-cell/webos-quick-menu/main/app/icon.png",
         "sourceUrl": "https://github.com/johnluck3331-cell/webos-quick-menu",
         "rootRequired": true,
-        "ipkUrl": "https://github.com/johnluck3331-cell/webos-quick-menu/releases/download/v2.1.0/io.github.johnluck3331.quickmenu_2.1.0_all.ipk",
+        "ipkUrl": "https://github.com/johnluck3331-cell/webos-quick-menu/releases/download/v2.1.1/io.github.johnluck3331.quickmenu_2.1.1_all.ipk",
         "ipkHash": {
-          "sha256": "3a900b48d7a0e89bfc304186e252ffdfa356ef4f0dfdf0abe07245a8f0d87bff"
+          "sha256": "b94a45277757cb6199944b19b069f1009dd5bbc016a7e62d66b3482d18c754f3"
         }
       }
     }

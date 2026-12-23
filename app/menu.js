@@ -294,9 +294,13 @@
       if (spec.launch) return leaveTo(spec.launch);
       whenKnown(row, function () { if (kind === 'switch') row.toggle(); else if (kind === 'choice') openList(row); });
     };
+    function near(el, e) {
+      var b = el && el.getBoundingClientRect();
+      return !!b && b.width > 0 && e.clientX >= b.left - 18 && e.clientX <= b.right + 24 && e.clientY >= b.top - 22 && e.clientY <= b.bottom + 22;
+    }
     row.point = function (e) {   // pointer click
-      if (kind && kind !== 'switch' && parts.prev.contains(e.target)) row.nudge(-1);
-      else if (kind && kind !== 'switch' && parts.next.contains(e.target)) row.nudge(1);
+      if (kind && kind !== 'switch' && (parts.prev.contains(e.target) || near(parts.prev, e))) row.nudge(-1);
+      else if (kind && kind !== 'switch' && (parts.next.contains(e.target) || near(parts.next, e))) row.nudge(1);
       else if (kind === 'number') {
         var b = parts.track.getBoundingClientRect();
         if (e.clientX >= b.left - 12 && e.clientX <= b.right + 12)

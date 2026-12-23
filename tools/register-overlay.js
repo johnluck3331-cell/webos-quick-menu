@@ -14,7 +14,8 @@ var ROOT = path.resolve(__dirname, '..');
 var APP_DIR = path.join(ROOT, 'app');
 var APP_ID = 'io.github.johnluck3331.quickmenu.menu';
 var INSTALLED_DIR = '/media/developer/apps/usr/palm/applications/' + APP_ID;
-var PERM_FILE = '/var/luna-service2-dev/client-permissions.d/' + APP_ID + '.root.json';
+var PERM_FILE = '/var/luna-service2-dev/client-permissions.d/' + APP_ID + '.app.json';
+var LEGACY_PERM_FILE = '/var/luna-service2-dev/client-permissions.d/' + APP_ID + '.root.json';
 var FILTER_FILE = path.join(ROOT, 'tweaks/settings-keyfilter.js');
 var FILTER_HANDLER = 'handleQuickMenuSettingsKey';
 var FILTER_MD5 = path.join(ROOT, 'state/keyfilter.md5');
@@ -101,6 +102,7 @@ function ensurePermissions() {
   var want = JSON.stringify({ 'io.github.johnluck3331.quickmenu.menu-*': ['all', 'private', 'public'] }) + '\n';
   var cur = '';
   try { cur = fs.readFileSync(PERM_FILE, 'utf8'); } catch (e) {}
+  try { fs.unlinkSync(LEGACY_PERM_FILE); } catch (e) {}
   if (cur === want) return false;
   fs.writeFileSync(PERM_FILE, want, 'utf8');
   fs.chmodSync(PERM_FILE, 420); // 0644
