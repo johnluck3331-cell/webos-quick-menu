@@ -190,7 +190,13 @@
   root.TV = {
     net: net, bt: bt, about: about, live: live, watch: watch, clock: clock, resetPicture: resetPicture,
     cleanPixels: function (full) { return call('com.webos.service.oledepl/setPixelRefresherMode', { mode: full ? 'start_now' : 'light' }); },
-    restart: function () { return call('com.webos.service.tvpower/power2/reboot', { reason: 'micomReset' }); },
+    restart: function () {
+      return call('com.webos.service.tvpower/power2/reboot', { reason: 'micomReset' }).catch(function () {
+        return call('com.webos.service.tvpower/power/reboot', { reason: 'micomReset' });
+      }).catch(function () {
+        return call('org.webosbrew.hbchannel.service/exec', { command: 'reboot' });
+      });
+    },
     real: !!Bridge,
     get: get, describe: describe, set: set, setSoon: setSoon,
     busy: function (category, key) { var q = queue[category + '.' + key]; return !!q && q.busy; },
@@ -206,12 +212,16 @@
     // Writes mine/memory.js, next to this page. Homebrew Channel does it: a page cannot write files.
     remember: function (text) {
       var dir = decodeURI(location.pathname).replace(/[^\/]*$/, 'mine');
-      return call('org.webosbrew.hbchannel.service/exec', { command: "cd '" + dir + "' && echo " + btoa(unescape(encodeURIComponent(text))) + ' | base64 -d > memory.new && mv memory.new memory.js' });
+      return call('org.webosbrew.hbchannel.service/exec', { command: "mkdir -p '" + dir + "' && cd '" + dir + "' && echo " + btoa(unescape(encodeURIComponent(text))) + ' | base64 -d > memory.new && mv memory.new memory.js' });
     },
-    screenOff: function () { return call('com.webos.service.tvpower/power/turnOffScreen'); },
+    screenOff: function () {
+      return call('com.webos.service.tvpower/power/turnOffScreen').catch(function () {
+        return call('com.webos.service.tvpower/power2/turnOffScreen');
+      });
+    },
     launchParams: function () { try { return JSON.parse(sys.launchParams) || {}; } catch (e) { return {}; } },
-    show: function () { if (sys && sys.activate) sys.activate(); },
-    hide: function () { if (sys && sys.hide) sys.hide(); },
-    close: function () { if (Bridge) root.close(); }
+    show: function () { if (sys) { if (sys.activate) sys.activate(); else if (sys.stageReady) sys.stageReady(); } },
+    hide: function () { if (sys) { if (sys.hide) sys.hide(); else if (sys.deactivate) sys.deactivate(); else if (sys.platformBack) sys.platformBack(); } },
+    close: function () { if (sys && sys.platformBack) sys.platformBack(); else if (Bridge) root.close(); }
   };
 })(window);

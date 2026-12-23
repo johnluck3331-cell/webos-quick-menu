@@ -9,53 +9,57 @@
       bluetooth: 'Bluetooth', none: 'None', searching: 'Searching…', connected: 'Connected', saved: 'Saved', joining: 'Connecting…', failed: 'Could not connect',
       wifi: 'Wi-Fi', otherNet: 'Other network', ssid: 'Network name', password: 'Password', join: 'Connect', forget: 'Forget this network',
       online: 'Online', offline: 'Not connected', noInternet: 'No internet', cable: 'Cable', fixed: 'Keep the same address', ip: 'IP address', dns: 'DNS', mac: 'MAC address', wolwowlOnOff: 'Wake from phone or computer',
-      resolution: 'Signal', format: 'Format', range: 'Range', variable: 'Variable refresh', usage: 'Panel use', model: 'Model', software: 'Software',
+      resolution: 'Signal', hdmiPort: 'HDMI port', format: 'Format', range: 'Range', variable: 'Variable refresh', usage: 'Panel use', model: 'Model', software: 'Software',
       cleanPixels: 'Pixel cleaning', cleanNow: 'Quick, a few minutes', cleanFull: 'Full, about an hour', restart: 'Restart the TV', restartNow: 'Restart',
        screenOff: 'Screen off',
-      pictureMode: 'Picture mode', backlight: 'OLED brightness', contrast: 'Contrast', brightness: 'Black level', color: 'Color depth', sharpness: 'Sharpness',
+      pictureMode: 'Picture mode', backlight: 'Backlight', localDimming: 'Local dimming', blackLevel: 'HDMI black level', contrast: 'Contrast', brightness: 'Black level', color: 'Color depth', sharpness: 'Sharpness',
       colorTemperature: 'Color temperature', hdrDynamicToneMapping: 'Tone mapping', energySaving: 'Energy saving', eyeComfortMode: 'Reduce blue light',
       filmMakerMode: 'Filmmaker auto start', peakBrightness: 'Peak brightness', dynamicContrast: 'Dynamic contrast', expressionEnhancer: 'Expression enhancer',
       gamma: 'Gamma', gammaLevel: 'Gamma adjustment', nearBlackDetail: 'Near black detail', colorGamut: 'Color gamut', tint: 'Tint', dynamicColor: 'Dynamic color',
       skinColor: 'Skin tones', grassColor: 'Grass', skyColor: 'Sky', truMotionMode: 'TruMotion', truMotionJudder: 'De-judder', truMotionBlur: 'De-blur',
-      motionProOLED: 'OLED Motion', realCinema: 'Real Cinema', superResolution: 'Super resolution', noiseReduction: 'Noise reduction',
+      motionPro: 'Motion Pro', motionProOLED: 'OLED Motion', realCinema: 'Real Cinema', superResolution: 'Super resolution', noiseReduction: 'Noise reduction',
       mpegNoiseReduction: 'MPEG noise', smoothGradation: 'Smooth gradation', arcPerApp: 'Aspect ratio', justScan: 'Just Scan',
       soundMode: 'Sound mode', soundOutput: 'Output', audioBalance: 'Balance', autoVolume: 'Automatic volume', supportATMOS: 'Dolby Atmos',
       tvSetupConfiguration: 'TV placement', volumeControl: 'Volume step', eArcSupport: 'eARC', soundOutputDigital: 'Digital output', inputAudioFormat: 'Input audio',
       avSync: 'Lip sync', avSyncSpeaker: 'Speaker delay', tvPowerSound: 'Power sound',
-      gameOptimization: 'VRR and G-Sync', inputOptimization: 'Input delay', enableALLM: 'Auto low latency', qmsVrr: 'Quick media switching', enableQFT: 'Quick frame transport',
+      gameOptimization: 'VRR and G-Sync', inputOptimization: 'Input delay', enableALLM: 'Auto low latency', instantGameResponse: 'Instant game response', qmsVrr: 'Quick media switching', enableQFT: 'Quick frame transport',
       freesync: 'FreeSync Premium', gameGenre: 'Game genre', blackStabilizer: 'Black stabilizer', whiteStabilizer: 'White stabilizer', darkMode: 'Dark room mode', fpsCounter: 'FPS counter',
       screenShift: 'Screen move', logoLuminanceAdjust: 'Dim static logos', screenSaverTimer: 'Screen saver after',
       simplinkEnable: 'HDMI-CEC', simplinkAutoPowerOn: 'Power on together', uhdDeepColor: 'HDMI Deep Color',
       sleepTimer: 'Sleep timer', quickStartMode: 'Quick Start+', autoOff15Min: 'Off without signal', standByLight: 'Standby light', lgLogoDisplay: 'LG logo at start',
-      pointerSpeed: 'Pointer speed', pointerSize: 'Pointer size', menuBrightness: 'Menu brightness', brightnessStep: 'Brightness step', language: 'Language',
+      pointerSpeed: 'Pointer speed', pointerSize: 'Pointer size', menuTheme: 'Background', menuBrightness: 'Menu brightness', brightnessStep: 'Brightness step', language: 'Language',
       darkAreas: 'Dark areas', light: 'Brightness', delay: 'Input delay', fpsShown: 'FPS counter', tones: 'Tone mapping', lowLatency: 'Low latency'
     },
     help: {
       pictureMode: 'The starting point for everything below.', brightness: 'Too high turns black grey; too low hides shadow detail.',
+      localDimming: 'Controls the NanoCell full-array backlight zones to deepen blacks and cut blooming.',
+      blackLevel: 'Matches the HDMI signal range (Low for video, High for PC RGB).',
       colorTemperature: 'Negative is warmer, positive is cooler.',
       hdrDynamicToneMapping: 'HGIG leaves it to a calibrated console. On adjusts each scene.', energySaving: 'Dims the screen to save power.',
       filmMakerMode: 'Switches by itself when a film asks for it.', peakBrightness: 'Lets small highlights go brighter than the rest.',
       dynamicContrast: 'Changes contrast scene by scene.', gamma: 'Higher values darken the mid-tones.', colorGamut: 'Auto follows what the device sends.',
       truMotionMode: 'Smooths motion. Off keeps films looking like films.', truMotionJudder: 'Smooths slow pans.', truMotionBlur: 'Clears fast motion.',
+      motionPro: 'Clears fast 120 Hz motion with black frame insertion, slightly dimming the image.',
       motionProOLED: 'Clearer motion, but a dimmer picture that can flicker.', realCinema: 'Plays 24 fps films at an even pace.',
       smoothGradation: 'Hides bands in skies and gradients.', justScan: 'Shows every pixel, without cropping the edges.',
       supportATMOS: 'For the TV speakers.', autoVolume: 'Evens out loud and quiet content.', soundOutputDigital: 'What is sent to a soundbar or receiver.',
       inputAudioFormat: 'Bitstream keeps Dolby and Atmos intact.', avSync: 'Allows the delay below.',
       gameOptimization: 'Follows the frame rate of a console or PC, without tearing.', inputOptimization: 'Boost cuts the delay further at 60 Hz.',
-      enableALLM: 'Goes to game mode when a game starts.', qmsVrr: 'Avoids the black screen when the frame rate changes.', enableQFT: 'Sends each frame sooner, for less delay.',
+      enableALLM: 'Goes to game mode when a game starts.', instantGameResponse: 'Goes to low-latency mode automatically when a console or PC starts a game.',
+      qmsVrr: 'Avoids the black screen when the frame rate changes.', enableQFT: 'Sends each frame sooner, for less delay.',
       freesync: 'For AMD graphics.', gameGenre: 'Each genre keeps its own stabilizers.', blackStabilizer: 'Lifts dark areas to show detail.', whiteStabilizer: 'Holds back bright areas to show detail.',
       darkMode: 'Lowers brightness for playing in the dark.', screenShift: 'Moves the image slightly to protect the panel.', logoLuminanceAdjust: 'Protects the panel from logos that never move.',
-      simplinkEnable: 'Devices and TV control each other over HDMI.', simplinkAutoPowerOn: 'The TV and its devices turn on together.', uhdDeepColor: 'Needed for 4K HDR and 120 Hz. The picture blinks once.',
+      simplinkEnable: 'Devices and TV control each other over HDMI.', simplinkAutoPowerOn: 'The TV and its devices turn on together.', uhdDeepColor: 'Needed for 4K HDR and 120 Hz (HDMI 3 & 4). The picture blinks once.',
       quickStartMode: 'Wakes at once and keeps this menu loaded.', autoOff15Min: 'Turns off after 15 minutes without signal.',
       whiteBalanceColorTemperature: 'Warm 2 is closest to what films are made for.', whiteBalanceMethod: 'How many levels, from black to white, can be corrected.', wbPoint: 'The level that the rows below change.',
       colorManagementColorSystem: 'The color that the rows below change.', copyAll: 'Replaces the picture settings of the other inputs.', resetPicture: 'Only this picture mode, on this input.',
       bluetooth: 'Speakers and headphones.', btSearch: 'Put the speaker or headphones in pairing mode.', password: 'At least 8 characters.', forget: 'The TV disconnects and forgets the password.',
       fixed: 'The router cannot give the TV another address.', ip: 'Can be changed while the address is kept.', dns: 'AdGuard also blocks ads and trackers.', wolwowlOnOff: 'Lets other devices turn the TV on.',
       cleanPixels: 'Runs with the TV off. Turning it on stops it.', restart: 'Takes about a minute.', shrink: 'Leaves only the row you change, to see the picture.',
-      openLg: 'Updates, accounts and channels.', menuBrightness: 'How bright the white of this menu is.', brightnessStep: 'How far each press moves OLED brightness.'
+      openLg: 'Updates, accounts and channels.', menuTheme: 'NanoCell Slate avoids backlight haloing on IPS FALD panels.', menuBrightness: 'How bright the white of this menu is.', brightnessStep: 'How far each press moves backlight brightness.'
     },
     // Where the full name does not fit in the quick menu
-    short: { colorTemperature: 'Color temp.', wolwowlOnOff: 'Wake from phone', gammaLevel: 'Gamma adjust', filmMakerMode: 'Filmmaker auto', qmsVrr: 'Quick switching', enableQFT: 'Fast frames', freesync: 'FreeSync', simplinkAutoPowerOn: 'Power together' },
+    short: { colorTemperature: 'Color temp.', wolwowlOnOff: 'Wake from phone', gammaLevel: 'Gamma adjust', filmMakerMode: 'Filmmaker auto', qmsVrr: 'Quick switching', enableQFT: 'Fast frames', freesync: 'FreeSync', simplinkAutoPowerOn: 'Power together', instantGameResponse: 'Instant game', localDimming: 'Local dimming', blackLevel: 'HDMI black' },
     hold: 'Hold OK to add to the quick menu', unhold: 'Hold OK to remove from the quick menu',
     values: {
       off: 'Off', on: 'On', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', min: 'Minimum', med: 'Medium', max: 'Maximum', user: 'User', standard: 'Standard', normal: 'Normal',
@@ -82,6 +86,7 @@
       whiteBalanceMethod: { 2: '2 points', 10: '10 points', 20: '20 points', 22: '22 points', 24: '24 points', '10code': '10 points', '22code': '22 points', '24code': '24 points' },
       wbPoint: { low: 'Dark tones', high: 'Bright tones' }, dns: { auto: 'Router', cloudflare: 'Cloudflare', quad9: 'Quad9', adguard: 'AdGuard', google: 'Google' },
       colorManagementColorSystem: { red: 'Red', green: 'Green', blue: 'Blue', cyan: 'Cyan', magenta: 'Magenta', yellow: 'Yellow' },
+      menuTheme: { nano: 'NanoCell Slate', black: 'Pure Black' },
       language: { auto: 'Automatic', en: 'English', pt: 'Português' }
     },
     signal: { sdr: 'SDR', hdr: 'HDR', dolbyHdr: 'Dolby Vision', technicolorHdr: 'HDR' }, home: 'Home', min: ' min'
@@ -96,10 +101,10 @@
       none: 'Nenhum', searching: 'Procurando…', connected: 'Conectado', saved: 'Salva', joining: 'Conectando…', failed: 'Não conectou',
       otherNet: 'Outra rede', ssid: 'Nome da rede', password: 'Senha', join: 'Conectar', forget: 'Esquecer esta rede',
       online: 'Conectado', offline: 'Desconectado', noInternet: 'Sem internet', cable: 'Cabo', fixed: 'Manter o endereço', ip: 'Endereço IP', mac: 'Endereço MAC', wolwowlOnOff: 'Ligar pelo celular ou PC',
-      resolution: 'Sinal', format: 'Formato', range: 'Faixa', variable: 'Taxa variável', usage: 'Uso do painel', model: 'Modelo', software: 'Software',
+      resolution: 'Sinal', hdmiPort: 'Porta HDMI', format: 'Formato', range: 'Faixa', variable: 'Taxa variável', usage: 'Uso do painel', model: 'Modelo', software: 'Software',
       cleanPixels: 'Limpeza de pixels', cleanNow: 'Rápida, alguns minutos', cleanFull: 'Completa, cerca de 1 hora', restart: 'Reiniciar a TV', restartNow: 'Reiniciar',
        screenOff: 'Desligar tela',
-      pictureMode: 'Modo de imagem', backlight: 'Brilho OLED', contrast: 'Contraste', brightness: 'Nível de preto', color: 'Intensidade da cor', sharpness: 'Nitidez',
+      pictureMode: 'Modo de imagem', backlight: 'Luz de fundo', localDimming: 'Escurecimento local', blackLevel: 'Nível de preto HDMI', contrast: 'Contraste', brightness: 'Nível de preto', color: 'Intensidade da cor', sharpness: 'Nitidez',
       colorTemperature: 'Temperatura de cor', hdrDynamicToneMapping: 'Mapeamento de tons', energySaving: 'Economia de energia', eyeComfortMode: 'Reduzir luz azul',
       filmMakerMode: 'Filmmaker automático', peakBrightness: 'Brilho de pico', dynamicContrast: 'Contraste dinâmico', expressionEnhancer: 'Realce de expressão',
       gamma: 'Gama', gammaLevel: 'Ajuste de gama', nearBlackDetail: 'Detalhe nos pretos', colorGamut: 'Gama de cores', tint: 'Matiz', dynamicColor: 'Cor dinâmica',
@@ -110,7 +115,7 @@
       blackStabilizer: 'Estabilizar pretos', whiteStabilizer: 'Estabilizar brancos', darkMode: 'Modo sala escura', fpsCounter: 'Contador de FPS',
       screenShift: 'Mover a tela', logoLuminanceAdjust: 'Escurecer logos', screenSaverTimer: 'Proteção de tela em', simplinkAutoPowerOn: 'Ligar junto', sleepTimer: 'Timer',
       autoOff15Min: 'Desligar sem sinal', standByLight: 'Luz de standby', lgLogoDisplay: 'Logo LG ao ligar', pointerSpeed: 'Velocidade do cursor', pointerSize: 'Tamanho do cursor',
-      menuBrightness: 'Brilho do menu', brightnessStep: 'Passo do brilho', language: 'Idioma',
+      menuTheme: 'Fundo', menuBrightness: 'Brilho do menu', brightnessStep: 'Passo do brilho', language: 'Idioma',
       darkAreas: 'Sombras', light: 'Brilho', delay: 'Latência', fpsShown: 'FPS na tela', tones: 'Tons HDR', lowLatency: 'Baixa latência'
     },
     help: {
@@ -147,7 +152,8 @@
       gameGenre: { Standard: 'Padrão', FPS: 'Tiro', Sports: 'Esportes', RTS: 'Estratégia', USER: 'Usuário' }, language: { auto: 'Automático' }, dns: { auto: 'Roteador' }, wbPoint: { low: 'Tons escuros', high: 'Tons claros' },
       whiteBalanceColorTemperature: { cool: 'Frio', medium: 'Médio', warm1: 'Quente 1', warm2: 'Quente 2', warm3: 'Quente 3' },
       whiteBalanceMethod: { 2: '2 pontos', 10: '10 pontos', 22: '22 pontos', '10code': '10 pontos', '22code': '22 pontos' },
-      colorManagementColorSystem: { red: 'Vermelho', green: 'Verde', blue: 'Azul', cyan: 'Ciano', magenta: 'Magenta', yellow: 'Amarelo' }
+      colorManagementColorSystem: { red: 'Vermelho', green: 'Verde', blue: 'Azul', cyan: 'Ciano', magenta: 'Magenta', yellow: 'Amarelo' },
+      menuTheme: { nano: 'NanoCell Ardósia', black: 'Preto Puro' }
     },
     signal: {}, home: 'Início'
   };
@@ -161,7 +167,10 @@
       if (!lang || lang === 'auto') lang = (root.webOSSystem || root.PalmSystem || {}).locale || navigator.language || 'en';   // the TV's own language
       T = String(lang).slice(0, 2).toLowerCase() === 'pt' ? PT : EN;
     },
-    name: function (id) { return pick('names', id) || spell(id); },
+    name: function (id) {
+      if (id === 'backlight' && root.MENU_IS_OLED) return T === PT ? 'Brilho OLED' : 'OLED brightness';
+      return pick('names', id) || spell(id);
+    },
     short: function (id) { return (T.short || {})[id] || root.Labels.name(id); },
     help: function (id) { return pick('help', id) || ''; },
     hold: function (pinned) { return pinned ? T.unhold : T.hold; },

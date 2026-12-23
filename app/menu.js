@@ -32,6 +32,10 @@
     lock: icon('<rect x="6" y="11" width="12" height="8.5" rx="2"/><path d="M8.5 11V8.5a3.5 3.5 0 017 0V11"/>')
   };
   ICON.gameGenre = ICON.gaming;
+  ICON.localDimming = ICON.backlight;
+  ICON.blackLevel = ICON.blackStabilizer;
+  ICON.motionPro = ICON.motion;
+  ICON.instantGameResponse = ICON.inputOptimization;
   // A picture mode can carry a logo (mine/tv.js), which then stands for the word it spells.
   function mark(k, v) { var f = k === 'pictureMode' && (fromTv.modeLogos || {})[v]; return f ? '<img class="mark" src="' + f + '" alt="">' : ''; }
   function valueName(k, v) { var s = Labels.value(k, v); return mark(k, v) ? s.replace(/^ISF /, '') : s; }
@@ -116,18 +120,24 @@
   }
 
   /* This menu's own settings go through the same rows as the TV's. */
-  var own = { menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', pins: [] };
+  var own = { menuTheme: 'nano', menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', pins: [] };
   Object.assign(own, recollect('quickMenu'));
   vals.menu = own;
-  desc.menu = { menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']) };
+  desc.menu = { menuTheme: choice(['nano', 'black']), menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']) };
   function applyOwn() {
-    var k = own.menuBrightness / 100, root = document.documentElement.style;
+    var k = own.menuBrightness / 100, root = document.documentElement.style, black = own.menuTheme === 'black';
+    document.documentElement.classList.toggle('theme-black', black);
     function grey(r, g, b) { return 'rgb(' + [r, g, b].map(function (x) { return Math.round(x * k); }).join(',') + ')'; }
-    root.setProperty('--fg', grey(236, 231, 223)); root.setProperty('--dim', grey(168, 164, 158)); root.setProperty('--faint', grey(119, 115, 109));
-    root.setProperty('--line', grey(74, 71, 68)); root.setProperty('--logo', k);
+    if (black) {
+      root.setProperty('--fg', grey(236, 231, 223)); root.setProperty('--dim', grey(168, 164, 158)); root.setProperty('--faint', grey(119, 115, 109)); root.setProperty('--line', grey(74, 71, 68));
+    } else {
+      root.setProperty('--fg', grey(234, 236, 239)); root.setProperty('--dim', grey(142, 149, 162)); root.setProperty('--faint', grey(94, 102, 115)); root.setProperty('--line', grey(45, 51, 66));
+    }
+    root.setProperty('--logo', k);
     Labels.use(own.language);
   }
   function saveOwn() { keep('quickMenu', own); applyOwn(); }
+  function isOledModel() { var m = seenTv && seenTv.system && seenTv.system.modelName; return /^OLED/i.test(m || ''); }
 
   /* ---- rows that are not a setting: what each shows (null hides it) and what OK does ---- */
   function plain(s) { var e = el(''); e.textContent = s; return e.innerHTML ? '<span class="value">' + e.innerHTML + '</span>' : null; }
@@ -146,13 +156,19 @@
     ip: { show: function () { var l = Net && Net.link(); return l ? plain(l.ipAddress) : null; }, press: function (s, row) { Net.editIp(row); } },
     mac: { show: function () { return Net ? plain(Net.mac()) : null; } },
     resolution: { show: video(function (v) { return v.width + ' × ' + v.height + ' · ' + Math.round(v.frameRate) + ' Hz'; }) },
+    hdmiPort: { show: function () {
+      var m = /^hdmi(\d)/i.exec(ctx.input); if (!m) return null;
+      var n = Number(m[1]), model = (seenTv && seenTv.system && seenTv.system.modelName) || '';
+      if (/nano9/i.test(model)) return plain('HDMI ' + n + (n >= 3 ? (n === 3 ? ' · HDMI 2.1 · 4K 120Hz · eARC' : ' · HDMI 2.1 · 4K 120Hz') : ' · HDMI 2.0 · 4K 60Hz'));
+      return plain('HDMI ' + n);
+    } },
     format: { show: video(function (v, i) { return String(i.pixelEncoding || '').replace(/(YCbCr)(\d)(\d)(\d)/, '$1 $2:$3:$4'); }) },
     range: { show: video(function (v, i) { return rangeName(i.hdrType); }) },
     variable: { show: function () { return live.video && live.video.connectedSource === 'HDMI' ? plain(vrr() ? (/sync/i.test(vrr()) ? vrr() : 'VRR') : Labels.value('', 'off')) : null; } },
     usage: { show: function () { var u = seenTv && seenTv.usage; return u > 0 ? plain(Math.floor(u / 6).toLocaleString() + ' h') : null; } },
     model: { show: function () { return seenTv ? plain((seenTv.system.modelName || '').split('.')[0]) : null; } },
     software: { show: function () { return seenTv ? plain([seenTv.system.firmwareVersion, seenTv.system.sdkVersion && 'webOS ' + seenTv.system.sdkVersion.replace(/\.0$/, '')].filter(Boolean).join(' · ')) : null; } },
-    cleanPixels: { show: function () { return ''; }, press: function (s, row) { ask(row, row.label(), Labels.help('cleanPixels'), Labels.name('cleanNow'), function () { closeList(); TV.cleanPixels(false).catch(function () {}); });
+    cleanPixels: { show: function () { return isOledModel() ? '' : null; }, press: function (s, row) { ask(row, row.label(), Labels.help('cleanPixels'), Labels.name('cleanNow'), function () { closeList(); TV.cleanPixels(false).catch(function () {}); });
       option(Labels.name('cleanFull'), function () { closeList(); TV.cleanPixels(true).catch(function () {}); }); } },
     restart: { show: function () { return ''; }, press: function (s, row) { ask(row, row.label(), Labels.help('restart'), Labels.name('restartNow'), function () { close(TV.restart); }); } }
   };
@@ -204,6 +220,7 @@
       if (d && d.max === undefined && !d.values.length && spec.k === 'wbPoint')
         d.values = ((vals.picture || {})[/10pt$/.test(real().k) ? 'whiteBalanceRed10pt' : 'whiteBalanceRed'] || []).map(function (x, i) { return String(i); });
       var v = row.value(), show = !!d && v !== undefined && (d.visible || spec.k === 'wbPoint') && (!spec.when || spec.when(ctx));
+      if (show && /^uhdDeepColorHDMI/.test(spec.k || '') && (desc.other || {}).uhdDeepColor && desc.other.uhdDeepColor.visible) show = false;
       row.el.hidden = !show;
       if (!show) return;
       row.el.classList.toggle('off', !d.active);
@@ -421,7 +438,7 @@
     var game = gaming(), read = !!(game && vrr() && !blind), extra = pinRows.filter(function (r) { return !r.el.hidden; }).length;
     var compact = read || (game && extra > 0), view = [game, read, compact, blind].join();
     // Another view while the menu is open comes up softly instead of jumping. Only opacity moves: one layer, no redrawing.
-    if (view !== drawn && drawn && ready) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    if (view !== drawn && drawn && ready && main.animate) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     drawn = view;
     main.classList.toggle('game', game);
     main.classList.toggle('compact', compact);
@@ -442,7 +459,7 @@
       if (!c.ready || c.alpha === alpha) return;   // the size is known before the picture is: painted then, it stays empty
       c.alpha = alpha;
       c.height = h * 2; c.width = Math.round(h * 2 * img.naturalWidth / img.naturalHeight);   // this also clears it
-      var g = c.getContext('2d', { willReadFrequently: true });
+      var g = c.getContext('2d');
       g.globalAlpha = alpha; g.drawImage(img, 0, 0, c.width, c.height);
     };
     img.onload = function () { c.ready = true; paintLogos(); };
@@ -604,6 +621,7 @@
     text(help.firstChild, list && list.note !== undefined ? list.note : r ? r.help() : '');
     text(help.lastChild, r && !list && canPin(r.spec) ? Labels.hold(own.pins.indexOf(id) >= 0) : '');
   }
+  var preloadTimer = 0;
   function setFocus(e) {
     if (!e || e === focus) return;
     if (focus) { focus.classList.remove('focus'); if (focus.input) focus.input.blur(); }
@@ -612,7 +630,11 @@
     if (e.input) e.input.focus();   // brings up the TV's keyboard
     e.classList.add('focus');
     if (mode === 'full' && !list && e.row) pages[current].at = e.row;
-    if (e.parentNode === bar && opened) { full.hidden = false; readAll(); }   // so the full panel is ready the moment it opens
+    if (e.parentNode === bar && opened) {
+      full.hidden = false;
+      clearTimeout(preloadTimer);
+      preloadTimer = setTimeout(function () { if (opened && focus && focus.parentNode === bar) readAll(); }, 90);
+    }   // so the full panel is ready without hitching rapid bar D-pad passes
     var s = e.parentNode;
     if (s.classList.contains('scroll')) {
       var h = s.parentNode.clientHeight, y = s.y || 0, top = e.offsetTop - (e.offsetParent === s ? 0 : s.offsetTop), bottom = top + e.offsetHeight;
@@ -791,6 +813,7 @@
       return heard.length === first.length ? Promise.all(heard).then(function () { arrived(mine); }) : null;
     }; }).concat([function () { startLive(); },
       function () { return of('sound').then(updateAll); }, function () { return of('time').then(updateAll); },
+      function () { return seenTv.system && seenTv.system.modelName ? null : readAbout(); },
       Net.status,
       function () { return TV.clock().then(function (r) { region = r; drawClock(); }).catch(function () {}); }
     ]);
@@ -957,7 +980,13 @@
 
   /* ---- about the picture and the TV ---- */
   var seenTv = { video: null, system: {} };
-  function readAbout() { TV.about().then(function (a) { seenTv = a; updateAll(); }); }
+  function readAbout() {
+    return TV.about().then(function (a) {
+      seenTv = a;
+      window.MENU_IS_OLED = isOledModel();
+      updateAll();
+    });
+  }
 
   /* ---- opening and closing ---- */
   var opened = false, closing = 0, leaving = null, going = '', ticking = 0, active = 0;
@@ -1175,6 +1204,14 @@
     var p = (e && e.detail) || {};
     if (p.preload) return;
     if (opened) close(); else open(p.view);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && opened) {
+      opened = ready = false; waiting = []; endLive(); clearInterval(ticking); clearTimeout(closing);
+      document.body.classList.remove('open');
+      if (leaving) { leaving(); arrive(); } else remember();
+      rest();
+    }
   });
 
   inputs = seen.inputs || []; region = seen.region || {};

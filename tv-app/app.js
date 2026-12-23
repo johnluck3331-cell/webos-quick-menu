@@ -102,7 +102,7 @@
   document.addEventListener('keydown', function (e) {
     var all = [].slice.call(document.querySelectorAll('#list button')), at = all.indexOf(document.activeElement);
     if (e.keyCode === 38 || e.keyCode === 40) { e.preventDefault(); if (!busy && all.length) all[Math.max(0, Math.min(all.length - 1, at + (e.keyCode === 38 ? -1 : 1)))].focus(); }
-    else if (e.keyCode === 461 || e.keyCode === 27) { e.preventDefault(); closePage(); setTimeout(function () { window.close(); }, 150); }
+    else if (e.keyCode === 461 || e.keyCode === 27) { e.preventDefault(); closePage(); setTimeout(function () { if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack(); else window.close(); }, 120); }
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { closePage(); var f = document.activeElement; if (f && f.onfocus) f.onfocus(); } });
   document.documentElement.lang = PT ? 'pt-BR' : 'en';

@@ -74,7 +74,7 @@ case "$1" in
     fi
     mkdir -p $ROOT/app/mine; chmod -R a+rX $ROOT/app $ROOT/splash
     echo $PARTS | tr ' ' '\n' > $ROOT/state/parts
-    if which node >/dev/null 2>&1; then node $ROOT/tools/tv-logos.js; node $ROOT/tools/inputs.js; else echo "no node on this TV: words instead of logos"; fi
+    if command -v node >/dev/null 2>&1; then node $ROOT/tools/tv-logos.js; node $ROOT/tools/inputs.js; else echo "no node on this TV: words instead of logos"; fi
     want splash || sh $ROOT/tweaks/splash.sh off >/dev/null; want banner || sh $ROOT/tweaks/banner.sh off >/dev/null
     want menu || sh $ROOT/quick-menu.sh off >/dev/null
     printf '#!/bin/sh\n# webOS Quick Menu. Undo: sh %s/install.sh remove\n(setsid sh %s/install.sh boot </dev/null >/dev/null 2>&1 &)\n' $ROOT $ROOT > $HOOK; chmod 755 $HOOK

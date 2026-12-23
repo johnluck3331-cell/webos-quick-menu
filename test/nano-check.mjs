@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const JS_FORBIDDEN = [
+  [/\?\./g, 'Optional chaining (?.) unsupported in Chromium 79'],
+  [/\?\?/g, 'Nullish coalescing (??) unsupported in Chromium 79'],
+  [/\.replaceAll\s*\(/g, 'String.prototype.replaceAll() unsupported in Chromium 79'],
+  [/\.at\s*\(/g, 'Array.prototype.at() unsupported in Chromium 79'],
+  [/Object\.hasOwn\s*\(/g, 'Object.hasOwn() unsupported in Chromium 79'],
+  [/\b\d+_\d+\b/g, 'Numeric separators crash Chromium 79'],
+  [/\bstructuredClone\s*\(/g, 'structuredClone() unsupported in Chromium 79']
+];
+
+const CSS_FORBIDDEN = [
+  [/(?:^|\{|\s)(?:row-|column-)?gap\s*:/gm, 'CSS flex gap unsupported in Chromium 79'],
+  [/backdrop-filter\s*:/g, 'backdrop-filter tanks TV GPU / unsupported on Chromium 79'],
+  [/:has\s*\(/g, ':has() unsupported in Chromium 79']
+];
+
+function collect(dir, ext) {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (fs.statSync(p).isDirectory()) out.push(...collect(p, ext));
+    else if (p.endsWith(ext)) out.push(p);
+  }
+  return out;
+}
+
+// 1. Chromium 79 static checks + JS parse verification for all TV-side JS/CSS files
+for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page']) {
+  const fullDir = path.join(ROOT, dir);
+  for (const f of collect(fullDir, '.js')) {
+    const src = fs.readFileSync(f, 'utf8');
+    new vm.Script(src, { filename: f });
+    if (dir === 'app' || dir === 'tv-app') {
+      for (const [pat, msg] of JS_FORBIDDEN) {
+        assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: ${msg}`);
+      }
+    }
+  }
+  if (dir === 'app' || dir === 'tv-app') {
+    for (const f of collect(fullDir, '.css')) {
+      const src = fs.readFileSync(f, 'utf8');
+      for (const [pat, msg] of CSS_FORBIDDEN) {
+        assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: ${msg}`);
+      }
+    }
+  }
+}
+
+// 2. Verify NANO913PA labels, pages & mock responses
+const box = { window: {}, navigator: { language: 'en-US' }, document: { write() {} }, setTimeout, clearTimeout };
+box.window = box;
+for (const f of ['app/config.js', 'app/labels.js', 'app/pages.js', 'app/demo.js']) {
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box, { filename: f });
+}
+
+box.Labels.use('en');
+assert.equal(box.Labels.name('backlight'), 'Backlight');
+assert.equal(box.Labels.name('localDimming'), 'Local dimming');
+assert.equal(box.Labels.name('blackLevel'), 'HDMI black level');
+assert.equal(box.Labels.value('menuTheme', 'nano'), 'NanoCell Slate');
+box.MENU_IS_OLED = true;
+assert.equal(box.Labels.name('backlight'), 'OLED brightness');
+box.MENU_IS_OLED = false;
+
+const pictureKeys = box.PAGES.find((p) => p.id === 'picture').rows.map((r) => r.k);
+assert(pictureKeys.includes('localDimming'), 'Picture page must expose localDimming');
+const toneKeys = box.PAGES.find((p) => p.id === 'tone').rows.map((r) => r.k);
+assert(toneKeys.includes('blackLevel'), 'Tone page must expose blackLevel');
+const gamingKeys = box.PAGES.find((p) => p.id === 'gaming').rows.map((r) => r.k);
+assert(gamingKeys.includes('instantGameResponse'), 'Gaming page must expose instantGameResponse');
+const menuKeys = box.PAGES.find((p) => p.id === 'menu').rows.map((r) => r.k);
+assert(menuKeys.includes('menuTheme'), 'Menu page must expose menuTheme');
+
+const sysInfo = await box.demoCall('com.webos.service.tv.systemproperty/getSystemInfo', {});
+assert.equal(sysInfo.modelName, '75NANO913PA');
+
+// 3. Verify shell scripts have LF line endings
+for (const sh of [path.join(ROOT, 'install.sh'), path.join(ROOT, 'quick-menu.sh'), ...collect(path.join(ROOT, 'tweaks'), '.sh')]) {
+  const bytes = fs.readFileSync(sh);
+  assert.equal(bytes.includes('\r'), false, `${path.relative(ROOT, sh)} must use LF line endings`);
+}
+
+// 4. Verify packaged IPK & tv.json metadata if present
+const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+const ipkPath = path.join(ROOT, 'dist', `io.github.johnluck3331.quickmenu_${version}_all.ipk`);
+if (fs.existsSync(ipkPath)) {
+  const ipk = fs.readFileSync(ipkPath);
+  assert.equal(ipk.subarray(0, 8).toString('ascii'), '!<arch>\n');
+  const tvJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/tv.json'), 'utf8'));
+  const pkg = tvJson.packages[0];
+  assert.equal(pkg.manifest.version, version);
+  assert.equal(pkg.manifest.ipkHash.sha256, crypto.createHash('sha256').update(ipk).digest('hex'));
+  assert(pkg.manifest.sourceUrl.includes('johnluck3331-cell/webos-quick-menu'));
+}
+
+// 5. Verify no { willReadFrequently: true } in TV menu.js
+const menuSrc = fs.readFileSync(path.join(ROOT, 'app/menu.js'), 'utf8');
+assert.equal(menuSrc.includes('willReadFrequently'), false, 'menu.js should not force CPU canvas backing');
+
+console.log('nano-check PASSED: Chromium 79, 75NANO913PA config, LF scripts, and packaging verified.');

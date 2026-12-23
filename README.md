@@ -1,6 +1,14 @@
-# webOS Quick Menu
+# webOS Quick Menu — LG 75NANO913PA Edition
 
-A fast, pure black replacement for the quick menu and the settings of rooted LG TVs. It opens with the **Settings button** of your remote, exactly where LG's menu used to.
+A fast, ultra-light replacement for the quick menu and settings of rooted LG webOS TVs, tuned specifically for the **LG 75NANO913PA** (`webOS 6.5.3-47`, α7 Gen4 4K, 75" IPS FALD NanoCell LCD, Chromium 79). Forked from [karamianek-cmd/webos-quick-menu](https://github.com/karamianek-cmd/webos-quick-menu).
+
+### 75NANO913PA (`webOS 6.5`) Optimizations
+
+- **IPS FALD Anti-Blooming Theme (`NanoCell Slate` `#0b0d12`):** Reduces Full-Array Local Dimming backlight haloing around text and focus rings on the 75" IPS panel, with `Pure Black (#000)` still toggleable under *This menu > Background*.
+- **NanoCell & webOS 6.5 Controls:** Exposes `Local dimming`, `HDMI black level`, `Motion Pro`, `Instant game response` (ALLM on HDMI 3 & 4), and per-port `HDMI Deep Color`, while automatically hiding OLED-only `Pixel cleaning` and labeling brightness accurately as **Backlight**.
+- **HDMI 2.1 / 2.0 Port Info:** Shows active HDMI port capability on Info (`HDMI 3`: HDMI 2.1 · 4K 120Hz · eARC; `HDMI 4`: HDMI 2.1 · 4K 120Hz; `HDMI 1/2`: HDMI 2.0 · 4K 60Hz).
+- **α7 Gen4 & Chromium 79 Speed:** Removes `{ willReadFrequently: true }` software canvas penalties, debounces background panel pre-reads during bar navigation, syncs overlay visibility cleanly with `visibilitychange`, and adds webOS 6.5 power/reboot/launcher fallbacks.
+- **webOS 6.5 Safe Packaging:** `.ipk` builder enforces LF line endings on shell scripts, POSIX BusyBox `dd` / `command -v` checks, and points updates to `johnluck3331-cell/webos-quick-menu`.
 
 ![The menu on an Apple TV, the full panel, a change to a PlayStation 5 with its gaming view, and Glasshouse Home](docs/tour.gif)
 
@@ -149,7 +157,7 @@ Glasshouse keeps working as before, and `remove` takes all of this out again. Th
 
 | | |
 |---|---|
-| **Tested** | LG C5 (OLED), webOS 11.2, rooted, with Homebrew Channel and Glasshouse 0.190 |
+| **Tested** | Forked & optimized for **LG 75NANO913PA (webOS 6.5, Chromium 79)**; upstream tested on LG C5 (webOS 11.2 OLED) with Homebrew Channel |
 | **Not tested** | everything else |
 
 That Glasshouse runs on your TV does **not** mean this will: it replaces one of LG's own apps and reads settings that differ between models and webOS versions. If you try it, please open a *TV report* issue, also when everything works. Rooting is required.
@@ -165,7 +173,7 @@ You need a rooted TV with [Homebrew Channel](https://github.com/webosbrew/webos-
 ### With the remote, no SSH
 
 1. On the TV, open **Homebrew Channel**, go to its settings (the gear) and choose **Add repository**.
-2. Type this address: `https://luciano-gert.github.io/webos-quick-menu/tv.json`
+2. Type this address: `https://johnluck3331-cell.github.io/webos-quick-menu/tv.json` (or install `dist/io.github.johnluck3331.quickmenu_1.2.0_all.ipk` directly via webOS Dev Manager)
 3. Go back to the list, open **Quick Menu** and install it.
 4. Open the new **Quick Menu** app and choose:
    - **Install without Glasshouse:** the menu, the black screens and no input banner. Glasshouse is not needed, and not touched if you have it.
@@ -182,7 +190,7 @@ The app is only the installer: the menu works without it.
 On the TV, as root:
 
 ```sh
-cd /tmp && curl -L https://github.com/Luciano-Gert/webos-quick-menu/archive/refs/heads/main.tar.gz | tar xz
+cd /tmp && curl -L https://github.com/johnluck3331-cell/webos-quick-menu/archive/refs/heads/main.tar.gz | tar xz
 cd webos-quick-menu-main && sh install.sh all
 ```
 

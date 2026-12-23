@@ -7,22 +7,22 @@
   },
   "packages": [
     {
-      "id": "io.github.lucianogert.quickmenu",
+      "id": "io.github.johnluck3331.quickmenu",
       "title": "Quick Menu",
-      "iconUri": "https://raw.githubusercontent.com/Luciano-Gert/webos-quick-menu/main/app/icon.png",
-      "shortDescription": "A fast, black quick menu for the Settings button of your remote. Open the app after installing it.",
+      "iconUri": "https://raw.githubusercontent.com/johnluck3331-cell/webos-quick-menu/main/app/icon.png",
+      "shortDescription": "A fast quick menu tuned for the LG 75NANO913PA (webOS 6.5, IPS FALD) on the Settings button of your remote.",
       "manifest": {
-        "id": "io.github.lucianogert.quickmenu",
-        "version": "1.1.1",
+        "id": "io.github.johnluck3331.quickmenu",
+        "version": "1.2.0",
         "type": "web",
         "title": "Quick Menu",
-        "appDescription": "A fast, black quick menu for the Settings button of your remote. Open the app after installing it.",
-        "iconUri": "https://raw.githubusercontent.com/Luciano-Gert/webos-quick-menu/main/app/icon.png",
-        "sourceUrl": "https://github.com/Luciano-Gert/webos-quick-menu",
+        "appDescription": "A fast quick menu tuned for the LG 75NANO913PA (webOS 6.5, IPS FALD) on the Settings button of your remote.",
+        "iconUri": "https://raw.githubusercontent.com/johnluck3331-cell/webos-quick-menu/main/app/icon.png",
+        "sourceUrl": "https://github.com/johnluck3331-cell/webos-quick-menu",
         "rootRequired": true,
-        "ipkUrl": "https://github.com/Luciano-Gert/webos-quick-menu/releases/download/v1.1.1/io.github.lucianogert.quickmenu_1.1.1_all.ipk",
+        "ipkUrl": "https://github.com/johnluck3331-cell/webos-quick-menu/releases/download/v1.2.0/io.github.johnluck3331.quickmenu_1.2.0_all.ipk",
         "ipkHash": {
-          "sha256": "3ac052a1fce1846a2f9e73d99d0742b7785fce044bd852f24abc2e9829b7b0ee"
+          "sha256": "c1ac1b5bbc90e625d62375714880c3689116c91e92f2daa01a6f5921fd442233"
         }
       }
     }

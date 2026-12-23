@@ -1,13 +1,15 @@
 {
-  "id": "io.github.lucianogert.quickmenu",
-  "version": "0.0.0",
-  "vendor": "webos-quick-menu",
+  "id": "io.github.johnluck3331.quickmenu",
+  "version": "1.2.0",
+  "vendor": "webos-quick-menu-nano913pa",
   "type": "web",
   "main": "index.html",
   "title": "Quick Menu",
   "icon": "icon.png",
   "largeIcon": "icon.png",
-  "bgColor": "#000000",
+  "bgColor": "#0b0d12",
+  "noSplashOnLaunch": true,
+  "handlesRelaunch": true,
   "disableBackHistoryAPI": true,
   "resolution": "1920x1080"
 }

@@ -1,26 +1,27 @@
 @font-face{font-family:Outfit;src:url(fonts/Outfit-Regular.ttf)}
 @font-face{font-family:Manrope;src:url(fonts/Manrope-Regular.ttf)}
 @font-face{font-family:Manrope;font-weight:650;src:url(fonts/Manrope-SemiBold.ttf)}
-/* The whites; menu.js dims them together from the Menu brightness setting. */
-:root{--fg:#ece7df;--dim:#a8a49e;--line:#4a4744;--track:#2b2a28;--logo:1}
+/* NanoCell FALD Slate defaults (anti-blooming for IPS FALD); pure black remains selectable in Menu -> Background. */
+:root{--panel:#0b0d12;--field:#151924;--scrim:.58;--fg:#eaecef;--dim:#8e95a2;--faint:#5e6673;--line:#2d3342;--track:#1e2330;--logo:1}
+:root.theme-black{--panel:#000;--field:#161514;--scrim:.65;--fg:#ece7df;--dim:#a8a49e;--faint:#77736d;--line:#4a4744;--track:#2b2a28}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1920px;height:1080px;overflow:hidden;background:transparent}
 body{font-family:Manrope,sans-serif;color:var(--fg);-webkit-font-smoothing:antialiased;cursor:default;-webkit-user-select:none;user-select:none}
 [hidden]{display:none!important}
 svg{flex:none;display:block}
 
-/* The Home is black as well: dim it so the panel stands out. Video is never dimmed. */
-#scrim{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;opacity:0;will-change:opacity;transition:opacity .1s linear}
-.open.on-home #scrim{opacity:.65}
+/* The Home is dark as well: dim it so the panel stands out. Video is never dimmed. */
+#scrim{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;opacity:0;will-change:opacity;transition:opacity .09s linear}
+.open.on-home #scrim{opacity:var(--scrim)}
 
 /* One layer is animated: the GPU moves it, nothing repaints. Closed, it waits off-screen, laid out and ready. */
 #stage{position:absolute;left:24px;top:24px;width:704px;height:1032px;will-change:transform;
-  transform:translate3d(-736px,0,0);transition:transform .1s ease-in}
+  transform:translate3d(-736px,0,0);transition:transform .09s ease-in}
 /* It comes in from almost in place, never from outside: the TV does not wait until what is off-screen is painted, and the
    panel would fill up block by block. On screen from its first frame, it is shown only once all of it is ready. */
-.open #stage{transform:translate3d(0,0,0);transition:none;animation:in .12s cubic-bezier(.2,.8,.2,1)}
+.open #stage{transform:translate3d(0,0,0);transition:none;animation:in .1s cubic-bezier(.2,0,0,1)}
 @keyframes in{from{transform:translate3d(-48px,0,0);opacity:.01}}
-.panel{position:absolute;left:0;top:0;height:100%;border-radius:28px;background:#000;border:1px solid var(--line);contain:layout size style;will-change:transform}   /* nothing reaches the corners, so nothing is clipped to them: that is slow */
+.panel{position:absolute;left:0;top:0;height:100%;border-radius:28px;background:var(--panel);border:1px solid var(--line);contain:layout size style;will-change:transform}   /* nothing reaches the corners, so nothing is clipped to them: that is slow */
 /* Laid out and ready, only not shown: switching between the two only moves layers. */
 .away{transform:translate3d(-1500px,0,0)}
 #quick{width:472px;padding:23px}
@@ -133,7 +134,7 @@ svg{flex:none;display:block}
 .head .where{margin-left:auto;font-family:Manrope,sans-serif;font-size:20px;color:var(--dim)}
 .head svg{width:30px;height:30px;margin-right:16px}
 .clip{flex:1;min-height:0;overflow:hidden}
-.scroll{will-change:transform;transition:transform .12s ease-out}
+.scroll{will-change:transform;transition:transform .09s ease-out}
 #full .row{height:60px}
 #help{flex:none;height:72px;padding:10px 24px 0;font-size:19px;line-height:28px;color:var(--dim)}
 #help p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:28px}
@@ -146,11 +147,11 @@ svg{flex:none;display:block}
 .option .name+.icon{margin:0;visibility:hidden}
 .option.on .name+.icon{visibility:visible}
 .option .ctl{font-size:21px}
-.field{height:68px;padding:0 24px;margin-bottom:8px;background:#161514;border-radius:16px}
+.field{height:68px;padding:0 24px;margin-bottom:8px;background:var(--field);border-radius:16px}
 .field input{width:100%;height:68px;background:none;border:0;outline:0;font:24px Manrope,sans-serif;color:var(--fg);caret-color:var(--fg)}
 .field input::placeholder{color:var(--faint)}
 
 /* Shrunk to the one row being adjusted */
 .solo{background:transparent!important;border-color:transparent!important}
 .solo #rail,.solo .head,.solo #help,.solo .row{visibility:hidden}
-.solo .row.focus{visibility:visible;background:#000}
+.solo .row.focus{visibility:visible;background:var(--panel)}
