@@ -11,8 +11,8 @@ var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
 var QM_CFG_WALLPAPER = "quickmenu.wallpaper";
 var QM_CFG_WALLPAPER_DIM = "quickmenu.wallpaperDim";
 var QM_CFG_CUSTOM_WALLPAPERS = "quickmenu.customWallpapers";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.1";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.1";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.2";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.2";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
@@ -241,10 +241,18 @@ function qmOnForegroundChanged(r) {
     }
 }
 
-function qmHideForPowerOff() {
-    qmClearLaunchShield();
+function qmResetKeyState() {
     qmCancelLongTimer();
     qmCancelHomeLongTimer();
+    qmLongFired = false;
+    qmHomeLongFired = false;
+    qmSwallowKey = 0;
+}
+
+function qmHideForPowerOff() {
+    qmClearLaunchShield();
+    qmResetKeyState();
+    qmBootRetry = 0;
     if (qmUI) {
         try {
             qmUI.instantOff = true;
@@ -271,8 +279,12 @@ function qmOnPowerChanged(r) {
             qmHideForPowerOff();
             return;
         }
-        if (qmPowerState === "Active" && prev !== "Active" && qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
-            qmHomeOpen(true);
+        if (qmPowerState === "Active" && prev !== "Active") {
+            qmClearLaunchShield();
+            qmResetKeyState();
+            if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
+                qmHomeOpen(true);
+            }
         }
     } catch (e) {
         console.warn("quick-menu power: " + e);
@@ -904,7 +916,8 @@ function qmSetBt(which, wantOn) {
             qmLuna("com.webos.settingsservice", "/setSystemSettings", { category: "sound", settings: { soundOutput: "tv_speaker" } }, function () {});
         });
         if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
-            genericTimer.set(1200, qmRefreshBt);
+            genericTimer.set(1500, qmRefreshBt);
+            genericTimer.set(3500, qmRefreshBt);
         }
         return;
     }
@@ -921,6 +934,8 @@ function qmSetBt(which, wantOn) {
         qmLuna("com.webos.service.btaudiosrc", "/connect", { address: addr }, function () {});
         if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
             genericTimer.set(1500, qmRefreshBt);
+            genericTimer.set(3500, qmRefreshBt);
+            genericTimer.set(6000, qmRefreshBt);
         }
     };
     if (otherActive) {
@@ -1128,20 +1143,25 @@ function qmApplyNativeStack() {
     try {
         var vol = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume : null;
         if (!vol) return;
-        // Native order: ... notification -> HomeScreenUI -> QuickMenuUI -> Volume -> ScreenSaver -> ScreenCover (instant black power-off)
+        // Strict native order: ... notification -> HomeScreenUI -> QuickMenuUI -> Volume -> ScreenSaver -> ScreenCover
+        if (qmHomeUI && typeof qmHomeUI.stackBefore === "function") qmHomeUI.stackBefore(vol);
         if (qmUI && typeof qmUI.stackBefore === "function") qmUI.stackBefore(vol);
-        if (qmHomeUI && typeof qmHomeUI.stackBefore === "function") {
-            qmHomeUI.stackBefore(qmUI || vol);
-        }
+        if (qmHomeUI && qmUI && typeof qmUI.stackAfter === "function") qmUI.stackAfter(qmHomeUI);
     } catch (e) {
         console.warn("quick-menu stack: " + e);
     }
 }
 
 function qmEnsureUI() {
-    if (qmUI) return qmUI;
+    var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
+    if (qmUI) {
+        try {
+            if (!host || qmUI.parent === host) return qmUI;
+            qmUI.destroy();
+        } catch (e) {}
+        qmUI = null;
+    }
     try {
-        var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
         if (!host || typeof Qt === "undefined" || typeof Qt.createComponent !== "function") return null;
         var kids = host.children || [];
         for (var i = kids.length - 1; i >= 0; i--) {
@@ -1193,9 +1213,15 @@ function qmIsOpen() {
 }
 
 function qmEnsureHomeUI() {
-    if (qmHomeUI) return qmHomeUI;
+    var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
+    if (qmHomeUI) {
+        try {
+            if (!host || qmHomeUI.parent === host) return qmHomeUI;
+            qmHomeUI.destroy();
+        } catch (e) {}
+        qmHomeUI = null;
+    }
     try {
-        var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
         if (!host || typeof Qt === "undefined" || typeof Qt.createComponent !== "function") return null;
         var kids = host.children || [];
         for (var i = kids.length - 1; i >= 0; i--) {

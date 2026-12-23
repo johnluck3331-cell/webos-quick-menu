@@ -1377,7 +1377,7 @@ Item {
                                 }
                                 Text {
                                     width: 132 * qm.s; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                                    text: qm.wallpaperLabel; color: wpCard.isFocused ? qm.colText : qm.colMuted; font.family: qm.family; font.pixelSize: 17 * qm.s; font.weight: wpCard.isFocused ? Font.DemiBold : Font.Normal
+                                    text: qm.wallpaperLabel; color: wpCard.isFocused ? qm.colText : "#A8B8CF"; font.family: qm.family; font.pixelSize: 17 * qm.s; font.weight: wpCard.isFocused ? Font.DemiBold : Font.Normal
                                 }
                                 Item {
                                     width: 30 * qm.s; height: parent.height

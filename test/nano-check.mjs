@@ -105,8 +105,11 @@ const launched = [];
 const timers = new Map();
 let nextTimerId = 1;
 let mockFgApp = 'com.tube2027.webos';
+const mockHost = { children: [] };
+const stackLog = [];
 const uiObj = {
   objectName: 'quickMenuOverlay',
+  parent: mockHost,
   open: false,
   instantOff: false,
   focusRow: 1,
@@ -136,6 +139,8 @@ const uiObj = {
   wallpaperDimOn: false,
   statusNote: '',
   callbacks: {},
+  stackBefore() { stackLog.push('qmBeforeVol'); },
+  stackAfter() { stackLog.push('qmAfterHome'); },
   bumpIdle() {},
   destroy() {}
 };
@@ -144,6 +149,7 @@ let homeAppsAssigns = 0;
 let _homeApps = [];
 const homeObj = {
   objectName: 'quickMenuHomeOverlay',
+  parent: mockHost,
   open: false,
   instantOff: false,
   dimmed: false,
@@ -169,6 +175,7 @@ const homeObj = {
   gridRowOffset: 0,
   statusNote: '',
   callbacks: {},
+  stackBefore() { stackLog.push('homeBeforeVol'); },
   destroy() {}
 };
 
@@ -193,16 +200,16 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.1') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.2') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.1') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.2') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
     }
   },
-  views: { starfishVolume: { parent: { children: [] } } },
+  views: { starfishVolume: { parent: mockHost } },
   access: { keyAction: { launchApp: true } },
   bootManager: { bootFirstUse: false },
   homeView: { close() {} },
@@ -591,10 +598,24 @@ assert.equal(homeObj.open, false);
 assert.equal(homeObj.instantOff, true);
 
 // Returning to Active with homeOnly=true re-opens Home cleanly with instantOff reset
+// AND clears any stale long-press/swallow state from mid-press suspend!
 mockFgApp = 'com.webos.app.home';
 kfBox.lunaCall.emit('com.webos.service.tvpower', '/power/getPowerState', { state: 'Active' });
 assert.equal(homeObj.open, true);
 assert.equal(homeObj.instantOff, false);
+
+// Stale qmLongFired/qmSwallowKey reset across suspend/wake so Settings ALWAYS opens Quick Menu
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+for (const t of [...timers.values()]) { if (t.ms === 600) t.fn(); }
+kfBox.lunaCall.emit('com.webos.service.tvpower', '/power/getPowerState', { state: 'Active Standby' });
+kfBox.lunaCall.emit('com.webos.service.tvpower', '/power/getPowerState', { state: 'Active' });
+stackLog.length = 0;
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, true, 'Settings must open Quick Menu immediately after wake');
+assert(stackLog.includes('qmAfterHome'), 'Quick Menu must always stack above HomeScreenUI');
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
 
 // Dynamic customWallpapers list via configd + wrap-around stepping
 kfBox.lunaCall.emit('com.webos.service.config', '/getConfigs', {
