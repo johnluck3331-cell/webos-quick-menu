@@ -10,8 +10,7 @@
 #     banner  hides LG's "HDMI 1" banner when changing inputs
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=/var/lib/webos-quick-menu; HOOK=/var/lib/webosbrew/init.d/94-quick-menu
 G=/var/lib/tvweb; LOG=$ROOT/state/log
-MENU_ID=io.github.johnluck3331.quickmenu.menu
-OV_TARGET=/media/developer/apps/usr/palm/applications/$MENU_ID
+LEGACY_OV=/media/developer/apps/usr/palm/applications/io.github.johnluck3331.quickmenu.menu
 say() { echo "$*"; [ -d $ROOT/state ] && echo "$(date '+%F %T') $*" >> $LOG; }
 want() { grep -qx "$1" $ROOT/state/parts 2>/dev/null; }
 glasshouse() {   # brings Glasshouse in line with the chosen parts
@@ -68,14 +67,14 @@ case "$1" in
         all|no-glasshouse) PARTS="menu splash banner"; if [ $a = all ] && [ -f $G/lib/home.js ]; then PARTS="$PARTS home"; else PARTS="$PARTS alone"; fi ;;
         menu|home|splash|banner) PARTS="$PARTS $a" ;; *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 1 ;; esac; done
     [ -n "$PARTS" ] || PARTS=menu
-    [ -s "$HERE/app/index.html" ] && [ -s "$HERE/quick-menu.sh" ] || { echo "the project is incomplete, download it again"; exit 1; }
+    [ -s "$HERE/tweaks/settings-keyfilter.js" ] && [ -s "$HERE/tweaks/QuickMenuUI.qml" ] && [ -s "$HERE/quick-menu.sh" ] || { echo "the project is incomplete, download it again"; exit 1; }
     case "$PARTS" in *home*) [ -f $G/lib/home.js ] || { echo "home needs Glasshouse, which is not installed"; exit 1; } ;; esac
     mkdir -p $ROOT/state $ROOT/splash
     if [ "$HERE" != $ROOT ]; then
       # Everything is copied before anything in use is touched. Your logos (app/mine) stay.
       rm -rf "${ROOT:?}/new"; mkdir $ROOT/new && cp -R "$HERE/app" "$HERE/glasshouse" "$HERE/logo-page" "$HERE/tools" "$HERE/tweaks" "$HERE/splash/presets" $ROOT/new/ || { rm -rf "${ROOT:?}/new"; echo "copy failed, is the TV's storage full?"; exit 1; }
       [ -d $ROOT/app/mine ] && { mkdir -p $ROOT/new/app/mine; cp -R $ROOT/app/mine/. $ROOT/new/app/mine/; }
-      if grep -qE " ($OV_TARGET|/usr/palm/applications/com\.palm\.app\.settings) " /proc/mounts; then
+      if grep -qE " ($LEGACY_OV|/usr/palm/applications/com\.palm\.app\.settings) " /proc/mounts; then
         sh "$HERE/quick-menu.sh" off >/dev/null
       fi
       rm -rf "${ROOT:?}/old"; mkdir $ROOT/old; mv $ROOT/app $ROOT/glasshouse $ROOT/logo-page $ROOT/tools $ROOT/tweaks $ROOT/splash/presets $ROOT/old/ 2>/dev/null
@@ -86,7 +85,7 @@ case "$1" in
     rm -f $ROOT/state/lg-sound $ROOT/state/lg-sound.addr $ROOT/state/lg-sound.pid
     mkdir -p $ROOT/app/mine
     for f in inputs.js tv.js memory.js; do [ -f $ROOT/app/mine/$f ] || : > $ROOT/app/mine/$f; done
-    chmod -R a+rX $ROOT/app $ROOT/splash
+    chmod -R a+rX $ROOT/app $ROOT/splash $ROOT/tweaks
     echo $PARTS | tr ' ' '\n' > $ROOT/state/parts
     if command -v node >/dev/null 2>&1; then
       node $ROOT/tools/tv-logos.js

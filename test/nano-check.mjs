@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -50,16 +49,24 @@ function collect(dir, ext) {
   return out;
 }
 
-// 1. Chromium 79 static checks + JS parse verification + zero-OLED check
+// 1. Static checks + JS parse verification + zero-OLED check
 for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page', 'tweaks']) {
   const fullDir = path.join(ROOT, dir);
   for (const f of collect(fullDir, '.js')) {
     const src = fs.readFileSync(f, 'utf8');
     new vm.Script(src, { filename: f });
-    if (dir === 'app' || dir === 'tv-app') {
+    if (dir === 'app' || dir === 'tv-app' || dir === 'tweaks') {
       for (const [pat, msg] of JS_FORBIDDEN) {
         assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: ${msg}`);
       }
+      for (const pat of OLED_FORBIDDEN) {
+        assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: OLED symbol ${pat} must be removed`);
+      }
+    }
+  }
+  if (dir === 'tweaks') {
+    for (const f of collect(fullDir, '.qml')) {
+      const src = fs.readFileSync(f, 'utf8');
       for (const pat of OLED_FORBIDDEN) {
         assert.equal(pat.test(src), false, `${path.relative(ROOT, f)}: OLED symbol ${pat} must be removed`);
       }
@@ -78,61 +85,200 @@ for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page', 'tweaks'
   }
 }
 
-// 2. Verify NANO913PA labels, pages & mock responses
-const box = { window: {}, navigator: { language: 'en-US' }, document: { write() {} }, setTimeout, clearTimeout };
-box.window = box;
-for (const f of ['app/config.js', 'app/labels.js', 'app/pages.js', 'app/demo.js']) {
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box, { filename: f });
+// 2. Verify QtQuick 2.4 compatibility of tweaks/QuickMenuUI.qml
+const qmlPath = path.join(ROOT, 'tweaks/QuickMenuUI.qml');
+const qmlSrc = fs.readFileSync(qmlPath, 'utf8');
+assert(qmlSrc.includes('import QtQuick 2.4'), 'QuickMenuUI.qml must import QtQuick 2.4');
+assert(!/import QtQuick 2\.(?:[5-9]|1\d)/.test(qmlSrc), 'QuickMenuUI.qml must not require QtQuick > 2.4');
+assert(!/font\.weight:\s*\d/.test(qmlSrc), 'QuickMenuUI.qml must use Font.* enum weights for QtQuick 2.4');
+assert(!/\b(TapHandler|HoverHandler|Shape)\b/.test(qmlSrc), 'QuickMenuUI.qml must not use QtQuick 2.12+ handlers');
+
+// 3. Unit-test tweaks/settings-keyfilter.js native controller in VM harness
+const lunaCalls = [];
+const launched = [];
+const timers = new Map();
+let nextTimerId = 1;
+const uiObj = {
+  objectName: 'quickMenuOverlay',
+  open: false,
+  focusRow: 1,
+  focusCol: 0,
+  clockText: '',
+  contextLabel: '',
+  inputs: [],
+  backlight: 70,
+  pictureLabel: '',
+  picturePrev: false,
+  pictureNext: false,
+  dimmingLabel: '',
+  dimmingPrev: false,
+  dimmingNext: false,
+  soundLabel: '',
+  soundPrev: false,
+  soundNext: false,
+  lgSoundOn: false,
+  haylouOn: false,
+  sleepLabel: '',
+  sleepPrev: false,
+  sleepNext: false,
+  statusNote: '',
+  callbacks: {},
+  bumpIdle() {},
+  destroy() {}
+};
+
+const kfBox = {
+  console,
+  KeyPolicy: { Accepted: 1, NextPolicy: 2 },
+  WebOS: { Key_webOS_Settings: 1001, Key_webOS_LocalSettings: 1002, Key_webOS_Back: 1003, Key_webOS_Exit: 1004 },
+  Qt: {
+    Key_Option: 2001,
+    Key_Up: 2002,
+    Key_Down: 2003,
+    Key_Left: 2004,
+    Key_Right: 2005,
+    Key_Return: 2006,
+    Key_Enter: 2007,
+    Key_Escape: 2008,
+    Key_VolumeUp: 2009,
+    Key_VolumeDown: 2010,
+    Key_VolumeMute: 2011,
+    Key_Super_L: 2012,
+    createComponent(url) {
+      assert.equal(url, 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml');
+      return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
+    }
+  },
+  views: { starfishVolume: { parent: { children: [] } } },
+  access: { keyAction: { launchApp: true } },
+  bootManager: { bootFirstUse: false },
+  homeView: { close() {} },
+  overlayView: { appId: '', visible: false, close() {} },
+  applicationManager: {
+    launch(id) { launched.push(id); },
+    close() {}
+  },
+  genericTimer: {
+    set(ms, fn) { const id = nextTimerId++; timers.set(id, { ms, fn }); return id; },
+    isRunning(id) { return timers.has(id); },
+    cancel(id) { timers.delete(id); }
+  },
+  lunaCall: {
+    send(svc, method, payloadStr, cb) {
+      const p = JSON.parse(payloadStr || '{}');
+      lunaCalls.push({ svc, method, p });
+      if (!cb) return;
+      if (svc === 'com.webos.applicationManager' && method === '/getForegroundAppInfo') {
+        cb(JSON.stringify({ returnValue: true, appId: 'com.tube2027.webos' }));
+      } else if (svc === 'com.webos.service.eim' && method === '/getAllInputStatus') {
+        cb(JSON.stringify({
+          returnValue: true,
+          devices: [
+            { id: 'HDMI_1', port: 1, appId: 'com.webos.app.hdmi1', label: 'HDMI 1', hdmiPlugIn: false },
+            { id: 'HDMI_3', port: 3, appId: 'com.webos.app.hdmi3', label: 'XBOX Game Console', hdmiPlugIn: true }
+          ]
+        }));
+      } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettings' && p.category === 'picture') {
+        cb(JSON.stringify({ returnValue: true, settings: { backlight: 70, pictureMode: 'vivid', localDimming: 'medium' } }));
+      } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettingDesc' && p.category === 'picture') {
+        cb(JSON.stringify({
+          returnValue: true,
+          results: [
+            { key: 'pictureMode', values: { arrayExt: [{ value: 'vivid', visible: true, active: true }, { value: 'cinema', visible: true, active: true }] } },
+            { key: 'localDimming', values: { arrayExt: [{ value: 'off', visible: true, active: true }, { value: 'medium', visible: true, active: true }, { value: 'high', visible: true, active: true }] } }
+          ]
+        }));
+      } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettings' && p.category === 'sound') {
+        cb(JSON.stringify({ returnValue: true, settings: { soundMode: 'music' } }));
+      } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettingDesc' && p.category === 'sound') {
+        cb(JSON.stringify({ returnValue: true, results: [{ key: 'soundMode', values: { arrayExt: [{ value: 'standard' }, { value: 'music' }] } }] }));
+      } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettings' && p.category === 'time') {
+        cb(JSON.stringify({ returnValue: true, settings: { sleepTimer: 'off' } }));
+      } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettingDesc' && p.category === 'time') {
+        cb(JSON.stringify({ returnValue: true, results: [{ key: 'sleepTimer', values: { arrayExt: [{ value: 'off' }, { value: '30' }] } }] }));
+      } else if (svc === 'com.webos.service.btaudiosrc' && method === '/getPairedDevices') {
+        cb(JSON.stringify({
+          returnValue: true,
+          devices: [
+            { name: 'LG MINI(AC:DF)', address: '08:ef:3b:13:ac:df', state: 'disconnected', type: 'bt_audio', display: false },
+            { name: 'Haylou GT7 Neo', address: '00:00:00:00:16:36', state: 'connected', type: 'bt_audio', display: false }
+          ]
+        }));
+      } else {
+        cb(JSON.stringify({ returnValue: true }));
+      }
+    }
+  }
+};
+
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'tweaks/settings-keyfilter.js'), 'utf8'), kfBox, { filename: 'tweaks/settings-keyfilter.js' });
+const sendKey = (k, pressed, rep = false) => kfBox.handleQuickMenuSettingsKey(k, pressed, rep);
+
+// Closed: unrelated keys pass right through
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.NextPolicy);
+
+// Short-press Settings opens on Row 1 (Backlight)
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, true);
+assert.equal(uiObj.focusRow, 1);
+assert.equal(uiObj.contextLabel, 'YouTube');
+assert.equal(uiObj.haylouOn, true);
+assert.equal(uiObj.lgSoundOn, false);
+assert.equal(uiObj.backlight, 70);
+
+// Volume keys pass through while open
+assert.equal(sendKey(kfBox.Qt.Key_VolumeUp, true), kfBox.KeyPolicy.NextPolicy);
+
+// Right adjusts Backlight 70 -> 75
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.backlight, 75);
+assert(lunaCalls.some((c) => c.method === '/setSystemSettings' && c.p.settings.backlight === 75));
+
+// Navigate down to Picture (Row 2) and step right to Cinema
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.focusRow, 2);
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.pictureLabel, 'Cinema');
+
+// Navigate to LG Sound (Row 5), toggle On -> disconnects Haylou first then connects LG MINI
+uiObj.focusRow = 5;
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.lgSoundOn, true);
+assert.equal(uiObj.haylouOn, false);
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.btaudiosrc' && c.method === '/disconnect' && c.p.address === '00:00:00:00:16:36'));
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.btaudiosrc' && c.method === '/connect' && c.p.address === '08:ef:3b:13:ac:df'));
+
+// Back closes Quick Menu AND swallows matching key-up
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, false);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+
+// Long-press Settings (600ms hold) opens stock LG Settings
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+for (const t of [...timers.values()]) { if (t.ms === 600) t.fn(); }
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+assert(launched.includes('com.palm.app.settings'));
+
+// Hardware long-press Qt.Key_Option closes Quick Menu and passes through to stock LG Settings
+uiObj.open = true;
+assert.equal(sendKey(kfBox.Qt.Key_Option, true), kfBox.KeyPolicy.NextPolicy);
+assert.equal(uiObj.open, false);
+
+// 4. Verify shell scripts, keyfilter JS, and QML have LF line endings
+for (const f of [
+  path.join(ROOT, 'install.sh'),
+  path.join(ROOT, 'quick-menu.sh'),
+  ...collect(path.join(ROOT, 'tools'), '.sh'),
+  ...collect(path.join(ROOT, 'tweaks'), '.sh'),
+  ...collect(path.join(ROOT, 'tweaks'), '.js'),
+  ...collect(path.join(ROOT, 'tweaks'), '.qml')
+]) {
+  const bytes = fs.readFileSync(f);
+  assert.equal(bytes.includes('\r'), false, `${path.relative(ROOT, f)} must use LF line endings`);
 }
 
-box.Labels.use('en');
-assert.equal(box.Labels.name('backlight'), 'Backlight');
-assert.equal(box.Labels.name('localDimming'), 'Local dimming');
-assert.equal(box.Labels.value('freesync', 'wide'), 'Wide');
-assert.equal(box.Labels.name('lgSound'), 'LG Sound');
-assert.equal(box.Labels.name('haylou'), 'Haylou');
-assert.equal(box.MENU_CONFIG.btQuick.map((d) => d.address).join(','), '08:ef:3b:13:ac:df,00:00:00:00:16:36');
-assert.equal(box.MENU_CONFIG.recognise('XBOX Game Console'), 'xbox');
-const soundKeys = box.PAGES.find((p) => p.id === 'sound').rows.map((r) => r.k);
-assert(soundKeys.includes('lgSound') && soundKeys.includes('haylou'), 'Sound page must include lgSound and haylou');
-
-const pictureRows = box.PAGES.find((p) => p.id === 'picture').rows;
-const pictureKeys = pictureRows.map((r) => r.k);
-assert(pictureKeys.includes('localDimming'), 'Picture page must expose localDimming');
-assert(!pictureRows.find((r) => r.k === 'contrast').when, 'contrast must stay visible in Game Optimizer on webOS 6.5');
-const toneKeys = box.PAGES.find((p) => p.id === 'tone').rows.map((r) => r.k);
-assert(!toneKeys.includes('blackLevel') && !toneKeys.includes('gammaLevel'), 'Tone page excludes non-string/unsupported keys on webOS 6.5');
-const motionKeys = box.PAGES.find((p) => p.id === 'motion').rows.map((r) => r.k);
-assert(motionKeys.includes('motionPro') && !motionKeys.includes('motionProOLED'), 'Motion page uses NanoCell motionPro only');
-const gamingKeys = box.PAGES.find((p) => p.id === 'gaming').rows.map((r) => r.k);
-assert(gamingKeys.includes('freesync') && !gamingKeys.includes('fpsCounter') && !gamingKeys.includes('enableALLM'), 'Gaming page tuned to live 75NANO913PA keys');
-const tvKeys = box.PAGES.find((p) => p.id === 'tv').rows.map((r) => r.k);
-assert(!tvKeys.includes('screenShift') && !tvKeys.includes('logoLuminanceAdjust') && !tvKeys.includes('screenSaverTimer'), 'TV page has no OLED/unsupported keys');
-const infoActs = box.PAGES.find((p) => p.id === 'info').rows.map((r) => r.act);
-assert(infoActs.includes('openLg') && !infoActs.includes('cleanPixels') && !infoActs.includes('usage'), 'Info page has openLg action and no OLED rows');
-
-// Verify Chromium 79 rounded focus border (no outline on .item)
-const cssSrc = fs.readFileSync(path.join(ROOT, 'app/style.css'), 'utf8');
-assert(!/\.item\{[^}]*outline:/.test(cssSrc), 'style.css must use border (not outline) on .item for Chromium 79 rounded corners');
-
-const sysInfo = await box.demoCall('com.webos.service.tv.systemproperty/getSystemInfo', {});
-assert.equal(sysInfo.modelName, '75NANO913PA');
-
-// Verify standalone overlay appinfo + close residency for webOS 6.5 Home focus safety
-const ovInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/appinfo.json'), 'utf8'));
-assert.equal(ovInfo.id, 'io.github.johnluck3331.quickmenu.menu');
-assert.equal(ovInfo.defaultWindowType, 'overlay');
-assert.equal(ovInfo.transparent, true);
-assert.equal(!!ovInfo.handlesRelaunch, false);
-assert.equal(box.MENU_CONFIG.residency, 'close');
-
-// 3. Verify shell scripts and keyfilter JS have LF line endings
-for (const sh of [path.join(ROOT, 'install.sh'), path.join(ROOT, 'quick-menu.sh'), ...collect(path.join(ROOT, 'tools'), '.sh'), ...collect(path.join(ROOT, 'tweaks'), '.sh'), ...collect(path.join(ROOT, 'tweaks'), '.js')]) {
-  const bytes = fs.readFileSync(sh);
-  assert.equal(bytes.includes('\r'), false, `${path.relative(ROOT, sh)} must use LF line endings`);
-}
-
-// 4. Verify packaged IPK & tv.json metadata if present
+// 5. Verify packaged IPK & tv.json metadata if present
 const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const ipkPath = path.join(ROOT, 'dist', `io.github.johnluck3331.quickmenu_${version}_all.ipk`);
 if (fs.existsSync(ipkPath)) {
@@ -145,15 +291,13 @@ if (fs.existsSync(ipkPath)) {
   assert(pkg.manifest.sourceUrl.includes('johnluck3331-cell/webos-quick-menu'));
 }
 
-// Verify English-only + no custom font bloat + no willReadFrequently
+// 6. Verify English-only + no custom font bloat
 const labelsSrc = fs.readFileSync(path.join(ROOT, 'app/labels.js'), 'utf8');
 assert.equal(/\bvar PT\b/.test(labelsSrc), false, 'labels.js must be English-only');
 const tvAppSrc = fs.readFileSync(path.join(ROOT, 'tv-app/app.js'), 'utf8');
 assert.equal(/\bvar PT\b/.test(tvAppSrc), false, 'tv-app/app.js must be English-only');
+const cssSrc = fs.readFileSync(path.join(ROOT, 'app/style.css'), 'utf8');
 assert.equal(cssSrc.includes('@font-face'), false, 'style.css should use native LG Smart UI font (no @font-face)');
-const menuSrc = fs.readFileSync(path.join(ROOT, 'app/menu.js'), 'utf8');
-assert.equal(menuSrc.includes('willReadFrequently'), false, 'menu.js should not force CPU canvas backing');
-assert.equal(menuSrc.includes('logosReady'), false, 'menu.js must not block open() on canvas logosReady()');
 assert.equal(fs.existsSync(path.join(ROOT, 'app/fonts')), false, 'app/fonts/ should be removed to keep package ultra-light');
 
-console.log('nano-check PASSED: Chromium 79, 75NANO913PA config, LF scripts, and packaging verified.');
+console.log('nano-check PASSED: Native QtQuick 2.4 QML, keyfilter harness, LF scripts, and packaging verified.');
