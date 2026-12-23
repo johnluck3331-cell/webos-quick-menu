@@ -93,6 +93,9 @@ for (const qmlRel of ['tweaks/QuickMenuUI.qml', 'tweaks/HomeScreenUI.qml']) {
   assert(!/font\.weight:\s*\d/.test(qmlSrc), `${qmlRel} must use Font.* enum weights for QtQuick 2.4`);
   assert(!/\b(TapHandler|HoverHandler|Shape)\b/.test(qmlSrc), `${qmlRel} must not use QtQuick 2.12+ handlers`);
   assert(!/QtGraphicalEffects|\b(DropShadow|FastBlur|GaussianBlur)\b/.test(qmlSrc), `${qmlRel} must not use heavy QtGraphicalEffects / blur / DropShadow`);
+  if (qmlRel === 'tweaks/HomeScreenUI.qml') {
+    assert(!/id:\s*(?:dockCard|appCard)[\s\S]{0,300}clip:\s*true/.test(qmlSrc), 'Scaled rounded cards must not set clip: true in QtQuick 2.4');
+  }
 }
 
 // 3. Unit-test tweaks/settings-keyfilter.js native controller in VM harness
@@ -131,21 +134,27 @@ const uiObj = {
   destroy() {}
 };
 
+let homeAppsAssigns = 0;
+let _homeApps = [];
 const homeObj = {
   objectName: 'quickMenuHomeOverlay',
   open: false,
   dimmed: false,
+  launching: false,
+  launchingAppId: '',
+  drawerOpen: false,
+  lastDockIdx: 0,
   clockText: '',
   dateText: '',
-  greetingText: '',
   resumeAppId: '',
   resumeTitle: '',
   networkType: '',
   lgSoundOn: false,
   haylouOn: false,
   inputs: [],
-  heroItems: [],
-  apps: [],
+  dockItems: [],
+  get apps() { return _homeApps; },
+  set apps(v) { homeAppsAssigns++; _homeApps = v; },
   focusZone: 0,
   focusIndex: 0,
   gridRowOffset: 0,
@@ -175,7 +184,7 @@ const kfBox = {
       if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.0') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -379,7 +388,7 @@ uiObj.open = true;
 assert.equal(sendKey(kfBox.Qt.Key_Option, true), kfBox.KeyPolicy.NextPolicy);
 assert.equal(uiObj.open, false);
 
-// Short-press Home (Qt.Key_Super_L) opens Obsidian Horizon Home Screen
+// Short-press Home (Qt.Key_Super_L) opens Obsidian Glass Home Screen
 assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
 assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
 assert.equal(homeObj.open, true);
@@ -387,23 +396,33 @@ assert.equal(homeObj.focusZone, 0);
 assert.equal(homeObj.focusIndex, 0);
 assert.equal(homeObj.networkType, 'Wi-Fi');
 assert.equal(homeObj.resumeTitle, 'YouTube');
-assert(homeObj.heroItems.length === 4);
-assert.equal(homeObj.heroItems[0].id, 'com.esfand.webos');
-assert.equal(homeObj.heroItems[1].id, 'com.tube2027.webos');
-assert.equal(homeObj.heroItems[2].id, 'HDMI_3');
-assert(homeObj.apps.length >= 13);
+assert.equal(homeObj.dockItems.length, 6);
+assert.equal(homeObj.dockItems[0].id, 'com.esfand.webos');
+assert.equal(homeObj.dockItems[1].id, 'com.tube2027.webos');
+assert.equal(homeObj.dockItems[2].id, 'com.atube.webos');
+assert.equal(homeObj.dockItems[3].id, 'HDMI_3');
+assert.equal(homeObj.dockItems[4].id, 'com.wolfwire.webos');
+assert.equal(homeObj.dockItems[5].id, 'drawer');
+assert.equal(homeObj.apps.some((a) => a.id === 'com.webos.app.home'), false);
+assert.equal(homeObj.apps.some((a) => a.id === 'com.tvweb.home'), false);
+assert.equal(homeObj.apps.some((a) => a.id === 'io.github.johnluck3331.quickmenu'), false);
 
-// Navigate Zone 0 -> Zone 1 (Inputs & Quick Controls) -> toggle BT directly from Home
+// Signature caching: repeating refresh with identical apps must NOT rebuild homeObj.apps
+const prevAssigns = homeAppsAssigns;
+kfBox.qmRefreshApps();
+assert.equal(homeAppsAssigns, prevAssigns, 'Identical app list must not reassign homeObj.apps');
+
+// Navigate Zone 0 -> Zone 1 (Inputs & Audio Strip) -> toggle BT directly from Home
 assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
 assert.equal(homeObj.focusZone, 1);
-homeObj.focusIndex = 4; // LG Sound
+homeObj.focusIndex = 4; // LG MINI
 assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Return, false), kfBox.KeyPolicy.Accepted);
 assert.equal(homeObj.lgSoundOn, true);
 assert.equal(homeObj.haylouOn, false);
 
-// Open Quick Menu on top of Home from Zone 1 col 6
-homeObj.focusIndex = 6;
-assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+// Open Quick Menu on top of Home via top-bar callback
+homeObj.callbacks.onOpenQuickMenu();
 assert.equal(uiObj.open, true);
 assert.equal(homeObj.open, true);
 assert.equal(homeObj.dimmed, true);
@@ -415,25 +434,58 @@ assert.equal(uiObj.open, false);
 assert.equal(homeObj.open, true);
 assert.equal(homeObj.dimmed, false);
 
-// Move down to Zone 2 (All Apps grid) and test scrolling past row 1
-assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+// Open All Apps Drawer via Zone 0 slot 5 ("drawer")
+homeObj.callbacks.onActivateItem(0, 5, 'drawer');
 assert.equal(homeObj.focusZone, 2);
-assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
-assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
-assert(homeObj.gridRowOffset >= 1);
+assert.equal(homeObj.focusIndex, 0);
+
+// Back inside drawer returns to Dock (slot 5), does NOT close Home
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, true);
+assert.equal(homeObj.focusZone, 0);
+assert.equal(homeObj.focusIndex, 5);
 
 // Second Back closes Home Screen and swallows matching key-up
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
 assert.equal(homeObj.open, false);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
 
-// Launching an app from Zone 0 closes Home and launches it
+// Launch Shield test: launching WolfWire VPN swallows release, blocks double-launch,
+// keeps Home open until foreground changes to WolfWire VPN!
+kfBox.init();
+launched.length = 0;
+timers.clear();
 assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
 assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
 assert.equal(homeObj.open, true);
+homeObj.focusZone = 0;
+homeObj.focusIndex = 4; // WolfWire VPN
 assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.launching, true);
+assert.equal(homeObj.launchingAppId, 'com.wolfwire.webos');
+assert.equal(homeObj.open, true, 'Home stays open as shield until target app is foreground');
+assert.equal(sendKey(kfBox.Qt.Key_Return, false), kfBox.KeyPolicy.Accepted, 'Return release swallowed');
+// Second launch attempt during shield must be ignored
+homeObj.callbacks.onActivateItem(0, 1, 'com.tube2027.webos');
+assert.deepEqual(launched, ['com.wolfwire.webos'], 'Only chosen app must launch');
+// Once target app becomes foreground, shield clears and Home closes cleanly
+mockFgApp = 'com.wolfwire.webos';
+kfBox.lunaCall.emit('com.webos.applicationManager', '/getForegroundAppInfo', { appId: mockFgApp });
+assert.equal(homeObj.launching, false);
 assert.equal(homeObj.open, false);
-assert(launched.includes('com.esfand.webos'));
+
+// Launch Shield safety timeout clears shield even if foreground event never fires
+launched.length = 0;
+timers.clear();
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
+homeObj.callbacks.onActivateItem(0, 0, 'com.esfand.webos');
+assert.equal(homeObj.launching, true);
+for (const t of [...timers.values()]) { if (t.ms === 1200) t.fn(); }
+assert.equal(homeObj.launching, false);
+assert.equal(homeObj.open, false);
+assert.deepEqual(launched, ['com.esfand.webos']);
 
 // Long-press Home (600ms) opens stock LG Home
 launched.length = 0;

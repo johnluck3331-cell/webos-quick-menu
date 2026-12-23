@@ -10,11 +10,13 @@ Item {
     property string family: "LG Smart UI"
     property bool open: false
     property bool dimmed: false
+    property bool launching: false
+    property string launchingAppId: ""
+    property bool drawerOpen: false
     property var callbacks: ({})
 
     property string clockText: ""
     property string dateText: ""
-    property string greetingText: ""
     property string resumeAppId: ""
     property string resumeTitle: ""
     property string networkType: ""
@@ -27,38 +29,56 @@ Item {
         { id: "HDMI_3", appId: "com.webos.app.hdmi3", label: "Xbox", signal: false, current: false },
         { id: "HDMI_4", appId: "com.webos.app.hdmi4", label: "HDMI 4", signal: false, current: false }
     ]
-    property var heroItems: []
+    property var dockItems: []
     property var apps: []
 
-    property int focusZone: 0 // 0: hero, 1: inputs & quick controls (8 tiles), 2: all apps grid
+    property int focusZone: 0 // 0: floating dock, 1: inputs & audio strip, 2: all apps drawer
     property int focusIndex: 0
     property int gridRowOffset: 0
     property string statusNote: ""
 
-    // Obsidian & Glacier Blue palette (matches QuickMenuUI v3.1.0)
-    readonly property color colText: "#F2F5FA"
-    readonly property color colMuted: "#8B97AD"
-    readonly property color colSubtle: "#5E6B82"
-    readonly property color colEyebrow: "#6C7A93"
-    readonly property color colCard: "#111827"
-    readonly property color colCardBorder: "#1F2B40"
-    readonly property color colFocus: "#1D2940"
-    readonly property color colFocusBorder: "#D8E8FF"
-    readonly property color colAccent: "#5EA8FF"
-    readonly property color colAccentBright: "#7CC0FF"
-    readonly property color colActiveBg: "#1A2E4D"
+    // Obsidian Glass 2027 palette (strict QtQuick 2.4 #AARRGGBB)
+    readonly property color colText: "#F5F8FD"
+    readonly property color colMuted: "#95A3BA"
+    readonly property color colSubtle: "#5C6B84"
+    readonly property color colFocusBorder: "#EAF2FF"
+    readonly property color colAccent: "#63ACFF"
+    readonly property color colAccentSoft: "#80C0FF"
     readonly property color colSignal: "#34D399"
     readonly property color colXbox: "#4ADE80"
 
+    readonly property var activeDockItem: {
+        if (dockItems && dockItems.length > 0) {
+            var idx = (focusZone === 0 && focusIndex >= 0 && focusIndex < dockItems.length) ? focusIndex : lastDockIdx
+            if (idx >= 0 && idx < dockItems.length) return dockItems[idx]
+            return dockItems[0]
+        }
+        return null
+    }
+    property int lastDockIdx: 0
+
+    onFocusIndexChanged: {
+        if (focusZone === 0 && dockItems && focusIndex >= 0 && focusIndex < dockItems.length) {
+            lastDockIdx = focusIndex
+        }
+    }
+    onFocusZoneChanged: {
+        drawerOpen = (focusZone === 2)
+    }
+
+    readonly property color stageGlow: (activeDockItem && activeDockItem.glow) ? activeDockItem.glow : "#2A3B82F6"
+    readonly property color stageTint: (activeDockItem && activeDockItem.tint) ? activeDockItem.tint : "#80C0FF"
+
     visible: opacity > 0
-    enabled: open
-    opacity: open ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+    enabled: open || launching
+    opacity: (open || launching) ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
     onOpenChanged: {
         if (!open) {
             noteTimer.stop()
             statusNote = ""
+            if (!launching) drawerOpen = false
         }
     }
 
@@ -77,9 +97,10 @@ Item {
         return String(title).charAt(0).toUpperCase()
     }
 
-    function cb(name, a, b) {
+    function cb(name, a, b, c) {
         if (!callbacks || !callbacks[name]) return
-        if (b !== undefined) callbacks[name](a, b)
+        if (c !== undefined) callbacks[name](a, b, c)
+        else if (b !== undefined) callbacks[name](a, b)
         else if (a !== undefined) callbacks[name](a)
         else callbacks[name]()
     }
@@ -91,14 +112,13 @@ Item {
         onTriggered: qmHome.statusNote = ""
     }
 
-    // Static GPU-cached vector glyph component (zero per-frame overhead)
+    // Minimalist vector glyph renderer (static, GPU-cached, zero runtime cost)
     Component {
         id: homeGlyphComp
         Canvas {
             property string glyph: ""
             property color iconColor: qmHome.colMuted
             antialiasing: true
-
             onIconColorChanged: requestPaint()
             onGlyphChanged: requestPaint()
             onWidthChanged: if (width > 0) requestPaint()
@@ -110,7 +130,7 @@ Item {
                 if (w <= 0 || h <= 0) return
                 ctx.clearRect(0, 0, w, h)
 
-                var lw = Math.max(1.5, w * 0.085)
+                var lw = Math.max(1.6, w * 0.085)
                 ctx.strokeStyle = iconColor.toString()
                 ctx.fillStyle = iconColor.toString()
                 ctx.lineWidth = lw
@@ -146,50 +166,41 @@ Item {
                     ctx.closePath()
                     ctx.stroke()
                     ctx.beginPath()
-                    ctx.moveTo(w * 0.31, h * 0.49)
-                    ctx.lineTo(w * 0.69, h * 0.49)
+                    ctx.moveTo(w * 0.32, h * 0.50)
+                    ctx.lineTo(w * 0.68, h * 0.50)
                     ctx.stroke()
                 } else if (g === "xbox") {
                     ctx.beginPath()
                     ctx.arc(cx, cy, w * 0.36, 0, Math.PI * 2)
                     ctx.stroke()
                     ctx.beginPath()
-                    ctx.moveTo(w * 0.27, h * 0.27)
-                    ctx.quadraticCurveTo(w * 0.50, h * 0.48, w * 0.73, h * 0.73)
-                    ctx.moveTo(w * 0.73, h * 0.27)
-                    ctx.quadraticCurveTo(w * 0.50, h * 0.48, w * 0.27, h * 0.73)
+                    ctx.moveTo(w * 0.27, h * 0.28)
+                    ctx.quadraticCurveTo(w * 0.50, h * 0.48, w * 0.73, h * 0.72)
+                    ctx.moveTo(w * 0.73, h * 0.28)
+                    ctx.quadraticCurveTo(w * 0.50, h * 0.48, w * 0.27, h * 0.72)
                     ctx.stroke()
+                } else if (g === "apps") {
+                    var sz = w * 0.24
+                    var r = w * 0.06
+                    rrect(w * 0.20, h * 0.20, sz, sz, r); ctx.stroke()
+                    rrect(w * 0.56, h * 0.20, sz, sz, r); ctx.stroke()
+                    rrect(w * 0.20, h * 0.56, sz, sz, r); ctx.stroke()
+                    rrect(w * 0.56, h * 0.56, sz, sz, r); ctx.fill()
                 } else if (g === "soundbar") {
                     rrect(w * 0.10, h * 0.36, w * 0.80, h * 0.28, w * 0.09)
                     ctx.stroke()
-                    ctx.beginPath(); ctx.arc(w * 0.28, cy, w * 0.065, 0, Math.PI * 2); ctx.fill()
-                    ctx.beginPath(); ctx.arc(w * 0.50, cy, w * 0.065, 0, Math.PI * 2); ctx.fill()
-                    ctx.beginPath(); ctx.arc(w * 0.72, cy, w * 0.065, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(w * 0.29, cy, w * 0.06, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(w * 0.50, cy, w * 0.06, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(w * 0.71, cy, w * 0.06, 0, Math.PI * 2); ctx.fill()
                 } else if (g === "earbuds") {
                     ctx.beginPath(); ctx.arc(w * 0.33, h * 0.36, w * 0.14, 0, Math.PI * 2); ctx.stroke()
                     ctx.beginPath(); ctx.moveTo(w * 0.37, h * 0.50); ctx.lineTo(w * 0.37, h * 0.76); ctx.stroke()
                     ctx.beginPath(); ctx.arc(w * 0.67, h * 0.36, w * 0.14, 0, Math.PI * 2); ctx.stroke()
                     ctx.beginPath(); ctx.moveTo(w * 0.63, h * 0.50); ctx.lineTo(w * 0.63, h * 0.76); ctx.stroke()
-                } else if (g === "sliders") {
-                    ctx.beginPath()
-                    ctx.moveTo(w * 0.18, h * 0.30); ctx.lineTo(w * 0.82, h * 0.30)
-                    ctx.moveTo(w * 0.18, h * 0.50); ctx.lineTo(w * 0.82, h * 0.50)
-                    ctx.moveTo(w * 0.18, h * 0.70); ctx.lineTo(w * 0.82, h * 0.70)
-                    ctx.stroke()
-                    ctx.beginPath(); ctx.arc(w * 0.36, h * 0.30, w * 0.08, 0, Math.PI * 2); ctx.fill()
-                    ctx.beginPath(); ctx.arc(w * 0.66, h * 0.50, w * 0.08, 0, Math.PI * 2); ctx.fill()
-                    ctx.beginPath(); ctx.arc(w * 0.44, h * 0.70, w * 0.08, 0, Math.PI * 2); ctx.fill()
-                } else if (g === "screenoff") {
-                    rrect(w * 0.14, h * 0.22, w * 0.72, h * 0.50, w * 0.08)
-                    ctx.stroke()
-                    ctx.beginPath()
-                    ctx.moveTo(w * 0.38, h * 0.80); ctx.lineTo(w * 0.62, h * 0.80)
-                    ctx.moveTo(w * 0.24, h * 0.70); ctx.lineTo(w * 0.76, h * 0.24)
-                    ctx.stroke()
                 } else if (g === "wifi") {
-                    ctx.beginPath(); ctx.arc(cx, h * 0.70, w * 0.07, 0, Math.PI * 2); ctx.fill()
-                    ctx.beginPath(); ctx.arc(cx, h * 0.70, w * 0.22, -Math.PI * 0.78, -Math.PI * 0.22); ctx.stroke()
-                    ctx.beginPath(); ctx.arc(cx, h * 0.70, w * 0.38, -Math.PI * 0.78, -Math.PI * 0.22); ctx.stroke()
+                    ctx.beginPath(); ctx.arc(cx, h * 0.72, w * 0.07, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(cx, h * 0.72, w * 0.22, -Math.PI * 0.78, -Math.PI * 0.22); ctx.stroke()
+                    ctx.beginPath(); ctx.arc(cx, h * 0.72, w * 0.38, -Math.PI * 0.78, -Math.PI * 0.22); ctx.stroke()
                 } else if (g === "lan") {
                     rrect(w * 0.20, h * 0.22, w * 0.60, h * 0.54, w * 0.08)
                     ctx.stroke()
@@ -205,117 +216,103 @@ Item {
                         var a = t * Math.PI / 4
                         ctx.beginPath()
                         ctx.moveTo(cx + Math.cos(a) * w * 0.29, cy + Math.sin(a) * h * 0.29)
-                        ctx.lineTo(cx + Math.cos(a) * w * 0.40, cy + Math.sin(a) * h * 0.40)
+                        ctx.lineTo(cx + Math.cos(a) * w * 0.41, cy + Math.sin(a) * h * 0.41)
                         ctx.stroke()
                     }
-                } else if (g === "play") {
+                } else if (g === "back") {
                     ctx.beginPath()
-                    ctx.moveTo(w * 0.32, h * 0.22)
-                    ctx.lineTo(w * 0.78, h * 0.50)
-                    ctx.lineTo(w * 0.32, h * 0.78)
-                    ctx.closePath()
-                    ctx.fill()
+                    ctx.moveTo(w * 0.62, h * 0.24)
+                    ctx.lineTo(w * 0.34, h * 0.50)
+                    ctx.lineTo(w * 0.62, h * 0.76)
+                    ctx.stroke()
                 }
             }
         }
     }
 
-    // Full-screen Obsidian Horizon backdrop (pure gradients, 0 shaders)
+    // ─── Layer 0: Deep Obsidian Atmosphere + Dynamic Accent Wash (0 shaders) ───
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#FC080B12" }
-            GradientStop { position: 0.48; color: "#FC0B101B" }
-            GradientStop { position: 1.0; color: "#FC06080E" }
+            GradientStop { position: 0.0; color: "#FC070A10" }
+            GradientStop { position: 0.55; color: "#FD090E18" }
+            GradientStop { position: 1.0; color: "#FF05070B" }
         }
 
-        // Top-left glacier-blue ambient wash
+        // Dynamic top-left spotlight wash tinted by active dock tile
         Rectangle {
             anchors.top: parent.top
             anchors.left: parent.left
-            width: parent.width * 0.58
-            height: parent.height * 0.42
+            width: parent.width * 0.76
+            height: parent.height * 0.68
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#223B82F6" }
-                GradientStop { position: 1.0; color: "#00080B12" }
+                GradientStop {
+                    position: 0.0
+                    color: qmHome.stageGlow
+                }
+                GradientStop {
+                    position: 1.0
+                    color: "#00070A10"
+                }
             }
         }
 
-        // Top-right cool slate sheen
+        // Subtle cool horizon glaze on the top-right
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
-            width: parent.width * 0.44
-            height: parent.height * 0.32
+            width: parent.width * 0.45
+            height: parent.height * 0.40
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#1660A5FA" }
-                GradientStop { position: 1.0; color: "#00080B12" }
+                GradientStop { position: 0.0; color: "#1280B8FF" }
+                GradientStop { position: 1.0; color: "#00070A10" }
             }
         }
 
-        // Subtle horizon hairline
-        Rectangle {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 1
-            color: "#1F7CC0FF"
-        }
-
-        // Swallow background clicks
+        // Full-screen input shield — absorbs stray clicks/releases even during app launch
         MouseArea {
             anchors.fill: parent
-            enabled: qmHome.open && !qmHome.dimmed
+            enabled: (qmHome.open || qmHome.launching) && !qmHome.dimmed
         }
     }
 
-    // Top Cinema Status Bar
+    // ─── Layer 1: Quiet Minimal Top Bar ───
     Item {
-        x: 72 * qmHome.s
-        y: 44 * qmHome.s
-        width: 1776 * qmHome.s
-        height: 72 * qmHome.s
+        x: 84 * qmHome.s
+        y: 46 * qmHome.s
+        width: 1752 * qmHome.s
+        height: 58 * qmHome.s
+        opacity: qmHome.drawerOpen ? 0.35 : 1
+        Behavior on opacity { NumberAnimation { duration: 130 } }
 
         Row {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 22 * qmHome.s
+            spacing: 20 * qmHome.s
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qmHome.clockText
                 color: qmHome.colText
                 font.family: qmHome.family
-                font.pixelSize: 48 * qmHome.s
-                font.weight: Font.DemiBold
+                font.pixelSize: 42 * qmHome.s
+                font.weight: Font.Light
             }
 
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 1
-                height: 40 * qmHome.s
-                color: "#26334A"
+                height: 26 * qmHome.s
+                color: "#2C3950"
             }
 
-            Column {
+            Text {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 2 * qmHome.s
-
-                Text {
-                    text: qmHome.dateText
-                    color: "#A3B1C8"
-                    font.family: qmHome.family
-                    font.pixelSize: 19 * qmHome.s
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    text: qmHome.greetingText
-                    color: qmHome.colAccentBright
-                    font.family: qmHome.family
-                    font.pixelSize: 15 * qmHome.s
-                    font.weight: Font.Normal
-                }
+                text: qmHome.dateText
+                color: qmHome.colMuted
+                font.family: qmHome.family
+                font.pixelSize: 18 * qmHome.s
+                font.weight: Font.Normal
             }
         }
 
@@ -324,15 +321,15 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12 * qmHome.s
 
-            // Resume Pill
+            // Resume active app pill
             Rectangle {
                 visible: qmHome.resumeTitle.length > 0
                 height: 40 * qmHome.s
                 width: resumeRow.width + 28 * qmHome.s
                 radius: 20 * qmHome.s
-                color: "#13222E"
+                color: "#162626"
                 border.width: Math.max(1, qmHome.s)
-                border.color: "#25594E"
+                border.color: "#2A6B5C"
                 antialiasing: true
 
                 Row {
@@ -340,68 +337,79 @@ Item {
                     anchors.centerIn: parent
                     spacing: 9 * qmHome.s
                     Rectangle {
-                        width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
+                        width: 7 * qmHome.s; height: 7 * qmHome.s; radius: 3.5 * qmHome.s
                         color: qmHome.colSignal; anchors.verticalCenter: parent.verticalCenter; antialiasing: true
                     }
                     Text {
                         text: "Resume · " + qmHome.resumeTitle
-                        color: "#E4FAF2"; font.family: qmHome.family; font.pixelSize: 16 * qmHome.s; font.weight: Font.DemiBold
+                        color: "#E3FAF2"
+                        font.family: qmHome.family
+                        font.pixelSize: 15 * qmHome.s
+                        font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: qmHome.open && !qmHome.dimmed
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
                     onClicked: qmHome.cb("onResume")
                 }
             }
 
-            // Audio Output Pill
+            // Audio status pill
             Rectangle {
                 height: 40 * qmHome.s
-                width: audioPillRow.width + 26 * qmHome.s
+                width: audioRow.width + 26 * qmHome.s
                 radius: 20 * qmHome.s
-                color: (qmHome.lgSoundOn || qmHome.haylouOn) ? qmHome.colActiveBg : "#121A2A"
+                color: (qmHome.lgSoundOn || qmHome.haylouOn) ? "#1A2E4D" : "#121826"
                 border.width: Math.max(1, qmHome.s)
-                border.color: (qmHome.lgSoundOn || qmHome.haylouOn) ? "#3F73B8" : "#243048"
+                border.color: (qmHome.lgSoundOn || qmHome.haylouOn) ? "#457EC7" : "#222E44"
                 antialiasing: true
 
                 Row {
-                    id: audioPillRow
+                    id: audioRow
                     anchors.centerIn: parent
                     spacing: 8 * qmHome.s
                     Rectangle {
-                        width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
-                        color: (qmHome.lgSoundOn || qmHome.haylouOn) ? qmHome.colAccentBright : qmHome.colSubtle
+                        width: 7 * qmHome.s; height: 7 * qmHome.s; radius: 3.5 * qmHome.s
+                        color: (qmHome.lgSoundOn || qmHome.haylouOn) ? qmHome.colAccentSoft : qmHome.colSubtle
                         anchors.verticalCenter: parent.verticalCenter; antialiasing: true
                     }
                     Text {
                         text: qmHome.lgSoundOn ? "LG MINI" : (qmHome.haylouOn ? "Haylou" : "TV Speaker")
-                        color: (qmHome.lgSoundOn || qmHome.haylouOn) ? "#DCEEFF" : qmHome.colMuted
-                        font.family: qmHome.family; font.pixelSize: 16 * qmHome.s; font.weight: Font.DemiBold
+                        color: (qmHome.lgSoundOn || qmHome.haylouOn) ? "#E0EEFF" : qmHome.colMuted
+                        font.family: qmHome.family
+                        font.pixelSize: 15 * qmHome.s
+                        font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                    onClicked: qmHome.cb("onOpenQuickMenu")
+                }
             }
 
-            // Network Pill
+            // Network micro-pill
             Rectangle {
                 visible: qmHome.networkType.length > 0
                 height: 40 * qmHome.s
-                width: netPillRow.width + 26 * qmHome.s
+                width: netRow.width + 24 * qmHome.s
                 radius: 20 * qmHome.s
-                color: "#121A2A"
+                color: "#121826"
                 border.width: Math.max(1, qmHome.s)
-                border.color: "#243048"
+                border.color: "#222E44"
                 antialiasing: true
 
                 Row {
-                    id: netPillRow
+                    id: netRow
                     anchors.centerIn: parent
-                    spacing: 8 * qmHome.s
+                    spacing: 7 * qmHome.s
                     Loader {
-                        width: 18 * qmHome.s; height: 18 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                        width: 17 * qmHome.s; height: 17 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
                         sourceComponent: homeGlyphComp
                         onLoaded: {
                             item.glyph = Qt.binding(function () { return qmHome.networkType === "LAN" ? "lan" : "wifi" })
@@ -410,666 +418,672 @@ Item {
                     }
                     Text {
                         text: qmHome.networkType
-                        color: qmHome.colMuted; font.family: qmHome.family; font.pixelSize: 16 * qmHome.s; font.weight: Font.DemiBold
+                        color: qmHome.colMuted
+                        font.family: qmHome.family
+                        font.pixelSize: 15 * qmHome.s
+                        font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
             }
 
-            // Quick Menu / Settings Pill
+            // Settings gear button (opens Quick Menu)
             Rectangle {
+                width: 40 * qmHome.s
                 height: 40 * qmHome.s
-                width: setPillRow.width + 28 * qmHome.s
                 radius: 20 * qmHome.s
-                color: "#141D2F"
+                color: "#141D2E"
                 border.width: Math.max(1, qmHome.s)
-                border.color: "#2A3955"
+                border.color: "#283650"
                 antialiasing: true
 
-                Row {
-                    id: setPillRow
+                Loader {
                     anchors.centerIn: parent
-                    spacing: 8 * qmHome.s
-                    Loader {
-                        width: 18 * qmHome.s; height: 18 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
-                        sourceComponent: homeGlyphComp
-                        onLoaded: {
-                            item.glyph = "settings"
-                            item.iconColor = "#C9D7EE"
-                        }
-                    }
-                    Text {
-                        text: "Settings"
-                        color: "#E4ECF8"; font.family: qmHome.family; font.pixelSize: 16 * qmHome.s; font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
+                    width: 20 * qmHome.s; height: 20 * qmHome.s
+                    sourceComponent: homeGlyphComp
+                    onLoaded: {
+                        item.glyph = "settings"
+                        item.iconColor = "#D4E0F2"
                     }
                 }
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: qmHome.open && !qmHome.dimmed
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
                     onClicked: qmHome.cb("onOpenQuickMenu")
                 }
             }
         }
     }
 
-    // Zone 0 — Hero Spotlight Row (4 featured cards)
-    Row {
-        id: heroRow
-        x: 72 * qmHome.s
-        y: 142 * qmHome.s
-        width: 1776 * qmHome.s
-        height: 248 * qmHome.s
-        spacing: 24 * qmHome.s
+    // ─── Layer 2: Open Ambient Spotlight Stage (Zero boxes, pure calm) ───
+    Item {
+        x: 96 * qmHome.s
+        y: 210 * qmHome.s
+        width: 1200 * qmHome.s
+        height: 290 * qmHome.s
+        opacity: qmHome.drawerOpen ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-        Repeater {
-            model: qmHome.heroItems
+        Column {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            spacing: 14 * qmHome.s
+
+            Row {
+                spacing: 12 * qmHome.s
+
+                Text {
+                    text: qmHome.activeDockItem ? (qmHome.activeDockItem.eyebrow || "FEATURED") : "HOME"
+                    color: qmHome.stageTint
+                    font.family: qmHome.family
+                    font.pixelSize: 15 * qmHome.s
+                    font.weight: Font.Bold
+                    font.letterSpacing: 3.2 * qmHome.s
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Rectangle {
+                    visible: !!(qmHome.activeDockItem && (qmHome.activeDockItem.running || qmHome.activeDockItem.signal))
+                    height: 24 * qmHome.s
+                    width: stageBadgeTxt.implicitWidth + 18 * qmHome.s
+                    radius: 12 * qmHome.s
+                    color: "#183329"
+                    border.width: 1
+                    border.color: "#2C7E5E"
+                    anchors.verticalCenter: parent.verticalCenter
+                    antialiasing: true
+
+                    Text {
+                        id: stageBadgeTxt
+                        anchors.centerIn: parent
+                        text: (qmHome.activeDockItem && qmHome.activeDockItem.running) ? "RUNNING" : "SIGNAL"
+                        color: "#D9F7EA"
+                        font.family: qmHome.family
+                        font.pixelSize: 11 * qmHome.s
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.4 * qmHome.s
+                    }
+                }
+            }
+
+            Text {
+                text: qmHome.activeDockItem ? (qmHome.activeDockItem.title || "") : ""
+                color: qmHome.colText
+                font.family: qmHome.family
+                font.pixelSize: 80 * qmHome.s
+                font.weight: Font.DemiBold
+            }
+
+            Text {
+                text: qmHome.activeDockItem ? (qmHome.activeDockItem.subtitle || "") : ""
+                color: qmHome.colMuted
+                font.family: qmHome.family
+                font.pixelSize: 25 * qmHome.s
+                font.weight: Font.Normal
+            }
+
+            Item { width: 1; height: 6 * qmHome.s }
 
             Rectangle {
-                id: heroCard
-                property bool isFocused: qmHome.focusZone === 0 && qmHome.focusIndex === index
-                property bool isLive: !!(modelData.running || modelData.signal)
-                width: 426 * qmHome.s
-                height: heroRow.height
-                radius: 26 * qmHome.s
-                z: isFocused ? 10 : 1
-                scale: isFocused ? 1.035 : 1.0
-                color: isFocused ? "#1A2438" : qmHome.colCard
-                border.width: isFocused ? Math.max(2, 3 * qmHome.s) : Math.max(1, qmHome.s)
-                border.color: isFocused ? qmHome.colFocusBorder : "#223048"
+                height: 46 * qmHome.s
+                width: openLabel.implicitWidth + 46 * qmHome.s
+                radius: 23 * qmHome.s
+                color: qmHome.launching ? "#1E3A63" : "#1C2B42"
+                border.width: Math.max(1, 1.5 * qmHome.s)
+                border.color: qmHome.launching ? qmHome.colAccentSoft : "#3C567D"
                 antialiasing: true
-                clip: true
-                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 90 } }
-                Behavior on border.color { ColorAnimation { duration: 90 } }
 
-                // Subtle accent gradient wash inside card
-                Rectangle {
+                Text {
+                    id: openLabel
+                    anchors.centerIn: parent
+                    text: qmHome.launching ? "Opening..." : ((qmHome.activeDockItem && qmHome.activeDockItem.isDrawer) ? "Browse Apps" : "Open")
+                    color: qmHome.colText
+                    font.family: qmHome.family
+                    font.pixelSize: 17 * qmHome.s
+                    font.weight: Font.DemiBold
+                }
+
+                MouseArea {
                     anchors.fill: parent
-                    radius: parent.radius
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: modelData.accent ? modelData.accent : "#203B82F6" }
-                        GradientStop { position: 0.65; color: "#00111827" }
-                    }
-                }
-
-                // Subtle top specular edge
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.topMargin: Math.max(1, qmHome.s)
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: 28 * qmHome.s
-                    anchors.rightMargin: 28 * qmHome.s
-                    height: 1
-                    color: "#22FFFFFF"
-                }
-
-                // Icon Squircle
-                Rectangle {
-                    x: 26 * qmHome.s
-                    y: 26 * qmHome.s
-                    width: 84 * qmHome.s
-                    height: 84 * qmHome.s
-                    radius: 22 * qmHome.s
-                    color: modelData.isInput ? (modelData.isXbox ? "#152B1D" : "#142136") : "#161E2F"
-                    border.width: Math.max(1, qmHome.s)
-                    border.color: modelData.isInput ? (modelData.isXbox ? "#2E6A44" : "#2D4263") : "#2A3852"
-                    antialiasing: true
-                    clip: true
-
-                    Image {
-                        id: heroImg
-                        anchors.fill: parent
-                        anchors.margins: 6 * qmHome.s
-                        visible: !modelData.isInput && !!modelData.icon && status === Image.Ready
-                        source: !modelData.isInput ? qmHome.iconUrl(modelData.icon) : ""
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        smooth: true
-                        sourceSize.width: 130
-                        sourceSize.height: 130
-                    }
-
-                    Loader {
-                        visible: !!modelData.isInput
-                        anchors.centerIn: parent
-                        width: 44 * qmHome.s
-                        height: 44 * qmHome.s
-                        sourceComponent: homeGlyphComp
-                        onLoaded: {
-                            item.glyph = modelData.isXbox ? "xbox" : "hdmi"
-                            item.iconColor = modelData.isXbox ? qmHome.colXbox : qmHome.colAccentBright
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                    onClicked: {
+                        if (qmHome.activeDockItem) {
+                            qmHome.cb("onActivateItem", 0, qmHome.lastDockIdx, qmHome.activeDockItem.appId || qmHome.activeDockItem.id)
                         }
                     }
-
-                    Text {
-                        visible: !modelData.isInput && heroImg.status !== Image.Ready
-                        anchors.centerIn: parent
-                        text: qmHome.initialOf(modelData.title)
-                        color: qmHome.colText
-                        font.family: qmHome.family
-                        font.pixelSize: 34 * qmHome.s
-                        font.weight: Font.Bold
-                    }
                 }
+            }
+        }
+    }
 
-                // Badge / Live Pill
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.topMargin: 28 * qmHome.s
-                    anchors.right: parent.right
-                    anchors.rightMargin: 24 * qmHome.s
-                    height: 28 * qmHome.s
-                    width: heroBadgeRow.width + 20 * qmHome.s
-                    radius: 14 * qmHome.s
-                    color: heroCard.isLive ? "#143026" : "#182336"
-                    border.width: Math.max(1, qmHome.s)
-                    border.color: heroCard.isLive ? "#2B7A5C" : "#2B3A54"
-                    antialiasing: true
+    // ─── Layer 3: Single Floating Glass Dock (Zone 0) ───
+    Rectangle {
+        id: dockShell
+        x: 84 * qmHome.s
+        y: 556 * qmHome.s
+        width: 1752 * qmHome.s
+        height: 242 * qmHome.s
+        radius: 36 * qmHome.s
+        color: "#C40F1623"
+        border.width: Math.max(1, qmHome.s)
+        border.color: "#283750"
+        antialiasing: true
+        opacity: qmHome.drawerOpen ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-                    Row {
-                        id: heroBadgeRow
-                        anchors.centerIn: parent
-                        spacing: 6 * qmHome.s
+        // Crisp 1px top glass rim inside shell
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Math.max(1, qmHome.s)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 42 * qmHome.s
+            anchors.rightMargin: 42 * qmHome.s
+            height: 1
+            color: "#24FFFFFF"
+        }
+
+        Row {
+            id: dockRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 32 * qmHome.s
+            anchors.rightMargin: 32 * qmHome.s
+            anchors.topMargin: 28 * qmHome.s
+            spacing: 28 * qmHome.s
+
+            Repeater {
+                model: qmHome.dockItems
+
+                Item {
+                    id: dockSlot
+                    property bool isFocused: qmHome.focusZone === 0 && qmHome.focusIndex === index
+                    property bool isLaunching: qmHome.launching && !!modelData.appId && qmHome.launchingAppId === modelData.appId
+                    width: (dockRow.width - 5 * 28 * qmHome.s) / 6
+                    height: 186 * qmHome.s
+                    z: isFocused ? 10 : 1
+
+                    // Soft GPU alpha halo (pure translucent rect)
+                    Rectangle {
+                        x: -6 * qmHome.s
+                        y: -6 * qmHome.s
+                        width: dockCard.width + 12 * qmHome.s
+                        height: dockCard.height + 12 * qmHome.s
+                        radius: 32 * qmHome.s
+                        color: dockSlot.isLaunching ? "#4463ACFF" : "#247CC0FF"
+                        opacity: (dockSlot.isFocused || dockSlot.isLaunching) ? 1 : 0
+                        scale: (dockSlot.isFocused || dockSlot.isLaunching) ? 1.04 : 1.0
+                        antialiasing: true
+                        Behavior on opacity { NumberAnimation { duration: 100 } }
+                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    }
+
+                    // Clean squircle tile (NO clip:true on scaled item, NO nested gradient)
+                    Rectangle {
+                        id: dockCard
+                        width: parent.width
+                        height: 148 * qmHome.s
+                        radius: 26 * qmHome.s
+                        scale: (dockSlot.isFocused || dockSlot.isLaunching) ? 1.04 : 1.0
+                        color: modelData.tileBg ? modelData.tileBg : "#151D2C"
+                        border.width: (dockSlot.isFocused || dockSlot.isLaunching) ? Math.max(2, 3 * qmHome.s) : Math.max(1, qmHome.s)
+                        border.color: dockSlot.isLaunching ? qmHome.colAccentSoft : (dockSlot.isFocused ? qmHome.colFocusBorder : "#26344B")
+                        antialiasing: true
+                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: 90 } }
+
+                        // Live / Signal dot
                         Rectangle {
-                            visible: heroCard.isLive
-                            width: 7 * qmHome.s; height: 7 * qmHome.s; radius: 3.5 * qmHome.s
+                            visible: !!(modelData.running || modelData.signal)
+                            width: 9 * qmHome.s
+                            height: 9 * qmHome.s
+                            radius: 4.5 * qmHome.s
                             color: modelData.isXbox ? qmHome.colXbox : qmHome.colSignal
-                            anchors.verticalCenter: parent.verticalCenter; antialiasing: true
+                            anchors.top: parent.top
+                            anchors.topMargin: 14 * qmHome.s
+                            anchors.right: parent.right
+                            anchors.rightMargin: 14 * qmHome.s
+                            antialiasing: true
                         }
+
+                        // App icon (cleanly centered, NO inner box border)
+                        Image {
+                            id: dockImg
+                            anchors.centerIn: parent
+                            width: 104 * qmHome.s
+                            height: 104 * qmHome.s
+                            visible: !modelData.glyph && !!modelData.icon && status === Image.Ready
+                            source: (!modelData.glyph && modelData.icon) ? qmHome.iconUrl(modelData.icon) : ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            smooth: true
+                            sourceSize.width: 130
+                            sourceSize.height: 130
+                        }
+
+                        // Vector glyph for Xbox & All Apps
+                        Loader {
+                            visible: !!modelData.glyph
+                            anchors.centerIn: parent
+                            width: 56 * qmHome.s
+                            height: 56 * qmHome.s
+                            sourceComponent: homeGlyphComp
+                            onLoaded: {
+                                item.glyph = modelData.glyph || ""
+                                item.iconColor = modelData.isXbox ? qmHome.colXbox : "#C8D8F0"
+                            }
+                        }
+
+                        // Letter fallback only if image missing
                         Text {
-                            text: heroCard.isLive ? "Live" : (modelData.badge || "")
-                            color: heroCard.isLive ? "#DDF8EC" : "#A9B8D0"
-                            font.family: qmHome.family; font.pixelSize: 13 * qmHome.s; font.weight: Font.DemiBold
-                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !modelData.glyph && dockImg.status !== Image.Ready
+                            anchors.centerIn: parent
+                            text: qmHome.initialOf(modelData.title)
+                            color: qmHome.colText
+                            font.family: qmHome.family
+                            font.pixelSize: 44 * qmHome.s
+                            font.weight: Font.Bold
                         }
                     }
-                }
 
-                // Title & Subtitle
-                Column {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: 26 * qmHome.s
-                    anchors.rightMargin: 26 * qmHome.s
-                    anchors.bottomMargin: 26 * qmHome.s
-                    spacing: 4 * qmHome.s
-
+                    // Crisp label below tile (tvOS style)
                     Text {
+                        anchors.top: dockCard.bottom
+                        anchors.topMargin: 14 * qmHome.s
+                        anchors.horizontalCenter: parent.horizontalCenter
                         width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: modelData.title || ""
-                        color: qmHome.colText
-                        font.family: qmHome.family
-                        font.pixelSize: 28 * qmHome.s
-                        font.weight: Font.DemiBold
-                    }
-
-                    Text {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        text: modelData.subtitle || ""
-                        color: heroCard.isFocused ? "#B9C9E3" : qmHome.colMuted
+                        text: dockSlot.isLaunching ? "Opening..." : (modelData.title || "")
+                        color: (dockSlot.isFocused || dockSlot.isLaunching) ? qmHome.colText : qmHome.colMuted
                         font.family: qmHome.family
                         font.pixelSize: 17 * qmHome.s
-                        font.weight: Font.Normal
+                        font.weight: dockSlot.isFocused ? Font.DemiBold : Font.Normal
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                        onEntered: qmHome.cb("onFocus", 0, index)
+                        onClicked: qmHome.cb("onActivateItem", 0, index, modelData.appId || modelData.id)
                     }
                 }
+            }
+        }
+    }
 
-                // Glacier-blue bottom focus bar
-                Rectangle {
-                    visible: heroCard.isFocused
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: 36 * qmHome.s
-                    anchors.rightMargin: 36 * qmHome.s
-                    height: 4 * qmHome.s
-                    radius: 2 * qmHome.s
-                    color: qmHome.colAccent
-                    antialiasing: true
+    // ─── Layer 4: Minimal Centered Inputs & Audio Strip (Zone 1) ───
+    Row {
+        id: utilRow
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 848 * qmHome.s
+        height: 66 * qmHome.s
+        spacing: 14 * qmHome.s
+        opacity: qmHome.drawerOpen ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+        // 0..3: HDMI 1..4
+        Repeater {
+            model: qmHome.inputs
+
+            Rectangle {
+                id: hChip
+                property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === index
+                property bool isXbox: /xbox/i.test(modelData.label || "")
+                width: 210 * qmHome.s
+                height: 64 * qmHome.s
+                radius: 32 * qmHome.s
+                scale: isFocused ? 1.04 : 1.0
+                color: isFocused ? "#1E2B42" : (modelData.current ? "#182D4B" : "#111723")
+                border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
+                border.color: isFocused ? qmHome.colFocusBorder : (modelData.current ? qmHome.colAccent : "#233046")
+                antialiasing: true
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: 90 } }
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 10 * qmHome.s
+                    Loader {
+                        width: 22 * qmHome.s; height: 22 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: homeGlyphComp
+                        onLoaded: {
+                            item.glyph = hChip.isXbox ? "xbox" : "hdmi"
+                            item.iconColor = Qt.binding(function () {
+                                if (hChip.isFocused) return qmHome.colText
+                                if (modelData.current) return qmHome.colAccentSoft
+                                return modelData.signal ? "#C8D3E6" : qmHome.colSubtle
+                            })
+                        }
+                    }
+                    Text {
+                        text: modelData.label || ("HDMI " + (index + 1))
+                        color: (hChip.isFocused || modelData.current) ? qmHome.colText : (modelData.signal ? "#D2DCEB" : qmHome.colMuted)
+                        font.family: qmHome.family
+                        font.pixelSize: 17 * qmHome.s
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Rectangle {
+                        visible: !!modelData.signal
+                        width: 7 * qmHome.s; height: 7 * qmHome.s; radius: 3.5 * qmHome.s
+                        color: hChip.isXbox ? qmHome.colXbox : qmHome.colSignal
+                        anchors.verticalCenter: parent.verticalCenter
+                        antialiasing: true
+                    }
                 }
 
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    enabled: qmHome.open && !qmHome.dimmed
-                    onEntered: qmHome.cb("onFocus", 0, index)
-                    onClicked: qmHome.cb("onActivate", 0, index)
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                    onEntered: qmHome.cb("onFocus", 1, index)
+                    onClicked: qmHome.cb("onActivateItem", 1, index, modelData.appId)
                 }
             }
         }
-    }
 
-    // Zone 1 — Inputs & Quick Controls Strip (8 tiles)
-    Item {
-        x: 72 * qmHome.s
-        y: 416 * qmHome.s
-        width: 1776 * qmHome.s
-        height: 114 * qmHome.s
-
-        Text {
-            x: 4 * qmHome.s
-            y: 0
-            text: "INPUTS & QUICK CONTROLS"
-            color: qmHome.colEyebrow
-            font.family: qmHome.family
-            font.pixelSize: 13 * qmHome.s
-            font.weight: Font.Bold
-            font.letterSpacing: 2.0 * qmHome.s
-        }
-
-        Row {
-            id: stripRow
-            y: 30 * qmHome.s
-            width: parent.width
-            height: 82 * qmHome.s
-            spacing: 14 * qmHome.s
-
-            // 0..3: HDMI 1..4
-            Repeater {
-                model: qmHome.inputs
-
-                Rectangle {
-                    id: hTile
-                    property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === index
-                    property bool isXbox: /xbox/i.test(modelData.label || "")
-                    width: (stripRow.width - 98 * qmHome.s) / 8
-                    height: stripRow.height
-                    radius: 18 * qmHome.s
-                    z: isFocused ? 5 : 1
-                    scale: isFocused ? 1.03 : 1.0
-                    color: isFocused ? qmHome.colFocus : (modelData.current ? qmHome.colActiveBg : qmHome.colCard)
-                    border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                    border.color: isFocused ? qmHome.colFocusBorder : (modelData.current ? qmHome.colAccent : qmHome.colCardBorder)
-                    antialiasing: true
-                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 90 } }
-
-                    Rectangle {
-                        visible: !!modelData.signal
-                        width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
-                        color: hTile.isXbox ? qmHome.colXbox : qmHome.colSignal
-                        anchors.top: parent.top; anchors.topMargin: 10 * qmHome.s
-                        anchors.right: parent.right; anchors.rightMargin: 10 * qmHome.s
-                        antialiasing: true
-                    }
-
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 10 * qmHome.s
-                        Loader {
-                            width: 24 * qmHome.s; height: 24 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
-                            sourceComponent: homeGlyphComp
-                            onLoaded: {
-                                item.glyph = hTile.isXbox ? "xbox" : "hdmi"
-                                item.iconColor = Qt.binding(function () {
-                                    if (hTile.isFocused) return qmHome.colText
-                                    if (modelData.current) return qmHome.colAccentBright
-                                    return modelData.signal ? "#C6D1E3" : qmHome.colSubtle
-                                })
-                            }
-                        }
-                        Text {
-                            text: modelData.label || ("HDMI " + (index + 1))
-                            color: (hTile.isFocused || modelData.current) ? qmHome.colText : (modelData.signal ? "#D2DCEB" : qmHome.colMuted)
-                            font.family: qmHome.family; font.pixelSize: 18 * qmHome.s; font.weight: Font.DemiBold
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent; hoverEnabled: true; enabled: qmHome.open && !qmHome.dimmed
-                        onEntered: qmHome.cb("onFocus", 1, index)
-                        onClicked: qmHome.cb("onActivate", 1, index)
-                    }
-                }
-            }
-
-            // 4: LG Sound (LG MINI)
-            Rectangle {
-                id: hLgTile
-                property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 4
-                width: (stripRow.width - 98 * qmHome.s) / 8
-                height: stripRow.height
-                radius: 18 * qmHome.s
-                z: isFocused ? 5 : 1
-                scale: isFocused ? 1.03 : 1.0
-                color: qmHome.lgSoundOn ? (isFocused ? "#213A61" : qmHome.colActiveBg) : (isFocused ? qmHome.colFocus : qmHome.colCard)
-                border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                border.color: isFocused ? qmHome.colFocusBorder : (qmHome.lgSoundOn ? qmHome.colAccent : qmHome.colCardBorder)
-                antialiasing: true
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 90 } }
-
-                Rectangle {
-                    anchors.top: parent.top; anchors.topMargin: 9 * qmHome.s
-                    anchors.right: parent.right; anchors.rightMargin: 10 * qmHome.s
-                    height: 20 * qmHome.s; width: 38 * qmHome.s; radius: 10 * qmHome.s
-                    color: qmHome.lgSoundOn ? "#264B80" : "#182132"
-                    antialiasing: true
-                    Text {
-                        anchors.centerIn: parent
-                        text: qmHome.lgSoundOn ? "On" : "Off"
-                        color: qmHome.lgSoundOn ? "#E8F3FF" : qmHome.colSubtle
-                        font.family: qmHome.family; font.pixelSize: 12 * qmHome.s; font.weight: Font.DemiBold
-                    }
-                }
-
-                Row {
-                    anchors.left: parent.left; anchors.leftMargin: 16 * qmHome.s
-                    anchors.verticalCenter: parent.verticalCenter; spacing: 10 * qmHome.s
-                    Loader {
-                        width: 24 * qmHome.s; height: 24 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
-                        sourceComponent: homeGlyphComp
-                        onLoaded: {
-                            item.glyph = "soundbar"
-                            item.iconColor = Qt.binding(function () { return qmHome.lgSoundOn ? qmHome.colAccentBright : (hLgTile.isFocused ? qmHome.colText : qmHome.colMuted) })
-                        }
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter; spacing: 0
-                        Text { text: "LG Sound"; color: qmHome.colText; font.family: qmHome.family; font.pixelSize: 16 * qmHome.s; font.weight: Font.DemiBold }
-                        Text { text: "LG MINI"; color: qmHome.lgSoundOn ? "#9BC8FF" : qmHome.colSubtle; font.family: qmHome.family; font.pixelSize: 12 * qmHome.s }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent; hoverEnabled: true; enabled: qmHome.open && !qmHome.dimmed
-                    onEntered: qmHome.cb("onFocus", 1, 4)
-                    onClicked: qmHome.cb("onActivate", 1, 4)
-                }
-            }
-
-            // 5: Haylou (GT7 Neo)
-            Rectangle {
-                id: hHaylouTile
-                property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 5
-                width: (stripRow.width - 98 * qmHome.s) / 8
-                height: stripRow.height
-                radius: 18 * qmHome.s
-                z: isFocused ? 5 : 1
-                scale: isFocused ? 1.03 : 1.0
-                color: qmHome.haylouOn ? (isFocused ? "#213A61" : qmHome.colActiveBg) : (isFocused ? qmHome.colFocus : qmHome.colCard)
-                border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                border.color: isFocused ? qmHome.colFocusBorder : (qmHome.haylouOn ? qmHome.colAccent : qmHome.colCardBorder)
-                antialiasing: true
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 90 } }
-
-                Rectangle {
-                    anchors.top: parent.top; anchors.topMargin: 9 * qmHome.s
-                    anchors.right: parent.right; anchors.rightMargin: 10 * qmHome.s
-                    height: 20 * qmHome.s; width: 38 * qmHome.s; radius: 10 * qmHome.s
-                    color: qmHome.haylouOn ? "#264B80" : "#182132"
-                    antialiasing: true
-                    Text {
-                        anchors.centerIn: parent
-                        text: qmHome.haylouOn ? "On" : "Off"
-                        color: qmHome.haylouOn ? "#E8F3FF" : qmHome.colSubtle
-                        font.family: qmHome.family; font.pixelSize: 12 * qmHome.s; font.weight: Font.DemiBold
-                    }
-                }
-
-                Row {
-                    anchors.left: parent.left; anchors.leftMargin: 16 * qmHome.s
-                    anchors.verticalCenter: parent.verticalCenter; spacing: 10 * qmHome.s
-                    Loader {
-                        width: 24 * qmHome.s; height: 24 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
-                        sourceComponent: homeGlyphComp
-                        onLoaded: {
-                            item.glyph = "earbuds"
-                            item.iconColor = Qt.binding(function () { return qmHome.haylouOn ? qmHome.colAccentBright : (hHaylouTile.isFocused ? qmHome.colText : qmHome.colMuted) })
-                        }
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter; spacing: 0
-                        Text { text: "Haylou"; color: qmHome.colText; font.family: qmHome.family; font.pixelSize: 16 * qmHome.s; font.weight: Font.DemiBold }
-                        Text { text: "GT7 Neo"; color: qmHome.haylouOn ? "#9BC8FF" : qmHome.colSubtle; font.family: qmHome.family; font.pixelSize: 12 * qmHome.s }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent; hoverEnabled: true; enabled: qmHome.open && !qmHome.dimmed
-                    onEntered: qmHome.cb("onFocus", 1, 5)
-                    onClicked: qmHome.cb("onActivate", 1, 5)
-                }
-            }
-
-            // 6: Quick Menu
-            Rectangle {
-                id: hQmTile
-                property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 6
-                width: (stripRow.width - 98 * qmHome.s) / 8
-                height: stripRow.height
-                radius: 18 * qmHome.s
-                z: isFocused ? 5 : 1
-                scale: isFocused ? 1.03 : 1.0
-                color: isFocused ? qmHome.colFocus : qmHome.colCard
-                border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                border.color: isFocused ? qmHome.colFocusBorder : qmHome.colCardBorder
-                antialiasing: true
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 90 } }
-
-                Row {
-                    anchors.centerIn: parent; spacing: 10 * qmHome.s
-                    Loader {
-                        width: 24 * qmHome.s; height: 24 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
-                        sourceComponent: homeGlyphComp
-                        onLoaded: {
-                            item.glyph = "sliders"
-                            item.iconColor = Qt.binding(function () { return hQmTile.isFocused ? qmHome.colAccentBright : "#C6D1E3" })
-                        }
-                    }
-                    Text {
-                        text: "Quick Menu"
-                        color: hQmTile.isFocused ? qmHome.colText : "#D4DBE8"
-                        font.family: qmHome.family; font.pixelSize: 17 * qmHome.s; font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent; hoverEnabled: true; enabled: qmHome.open && !qmHome.dimmed
-                    onEntered: qmHome.cb("onFocus", 1, 6)
-                    onClicked: qmHome.cb("onActivate", 1, 6)
-                }
-            }
-
-            // 7: Screen off
-            Rectangle {
-                id: hOffTile
-                property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 7
-                width: (stripRow.width - 98 * qmHome.s) / 8
-                height: stripRow.height
-                radius: 18 * qmHome.s
-                z: isFocused ? 5 : 1
-                scale: isFocused ? 1.03 : 1.0
-                color: isFocused ? qmHome.colFocus : qmHome.colCard
-                border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                border.color: isFocused ? qmHome.colFocusBorder : qmHome.colCardBorder
-                antialiasing: true
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 90 } }
-
-                Row {
-                    anchors.centerIn: parent; spacing: 10 * qmHome.s
-                    Loader {
-                        width: 24 * qmHome.s; height: 24 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
-                        sourceComponent: homeGlyphComp
-                        onLoaded: {
-                            item.glyph = "screenoff"
-                            item.iconColor = Qt.binding(function () { return hOffTile.isFocused ? qmHome.colAccentBright : qmHome.colMuted })
-                        }
-                    }
-                    Text {
-                        text: "Screen off"
-                        color: hOffTile.isFocused ? qmHome.colText : "#D4DBE8"
-                        font.family: qmHome.family; font.pixelSize: 17 * qmHome.s; font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent; hoverEnabled: true; enabled: qmHome.open && !qmHome.dimmed
-                    onEntered: qmHome.cb("onFocus", 1, 7)
-                    onClicked: qmHome.cb("onActivate", 1, 7)
-                }
-            }
-        }
-    }
-
-    // Zone 2 — All Apps 6-Column Grid (2-row clipped scrolling viewport)
-    Item {
-        x: 72 * qmHome.s
-        y: 556 * qmHome.s
-        width: 1776 * qmHome.s
-        height: 422 * qmHome.s
-
+        // Hairline group divider
         Item {
-            width: parent.width
-            height: 22 * qmHome.s
-
-            Text {
-                x: 4 * qmHome.s
-                anchors.verticalCenter: parent.verticalCenter
-                text: "ALL APPS"
-                color: qmHome.colEyebrow
-                font.family: qmHome.family
-                font.pixelSize: 13 * qmHome.s
-                font.weight: Font.Bold
-                font.letterSpacing: 2.0 * qmHome.s
+            width: 24 * qmHome.s
+            height: 64 * qmHome.s
+            Rectangle {
+                anchors.centerIn: parent
+                width: 1
+                height: 30 * qmHome.s
+                color: "#283650"
             }
+        }
+
+        // 4: LG MINI
+        Rectangle {
+            id: lgChip
+            property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 4
+            width: 224 * qmHome.s
+            height: 64 * qmHome.s
+            radius: 32 * qmHome.s
+            scale: isFocused ? 1.04 : 1.0
+            color: qmHome.lgSoundOn ? (isFocused ? "#23406A" : "#1A2E4D") : (isFocused ? "#1E2B42" : "#111723")
+            border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
+            border.color: isFocused ? qmHome.colFocusBorder : (qmHome.lgSoundOn ? qmHome.colAccent : "#233046")
+            antialiasing: true
+            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 90 } }
 
             Row {
-                anchors.right: parent.right
-                anchors.rightMargin: 6 * qmHome.s
+                anchors.centerIn: parent
+                spacing: 10 * qmHome.s
+                Loader {
+                    width: 22 * qmHome.s; height: 22 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                    sourceComponent: homeGlyphComp
+                    onLoaded: {
+                        item.glyph = "soundbar"
+                        item.iconColor = Qt.binding(function () { return qmHome.lgSoundOn ? qmHome.colAccentSoft : (lgChip.isFocused ? qmHome.colText : qmHome.colMuted) })
+                    }
+                }
+                Text {
+                    text: "LG MINI"
+                    color: (lgChip.isFocused || qmHome.lgSoundOn) ? qmHome.colText : qmHome.colMuted
+                    font.family: qmHome.family
+                    font.pixelSize: 17 * qmHome.s
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Rectangle {
+                    width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
+                    color: qmHome.lgSoundOn ? qmHome.colAccentSoft : "#34415A"
+                    anchors.verticalCenter: parent.verticalCenter
+                    antialiasing: true
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                onEntered: qmHome.cb("onFocus", 1, 4)
+                onClicked: qmHome.cb("onActivateItem", 1, 4, "bt:lg")
+            }
+        }
+
+        // 5: Haylou
+        Rectangle {
+            id: haylouChip
+            property bool isFocused: qmHome.focusZone === 1 && qmHome.focusIndex === 5
+            width: 224 * qmHome.s
+            height: 64 * qmHome.s
+            radius: 32 * qmHome.s
+            scale: isFocused ? 1.04 : 1.0
+            color: qmHome.haylouOn ? (isFocused ? "#23406A" : "#1A2E4D") : (isFocused ? "#1E2B42" : "#111723")
+            border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
+            border.color: isFocused ? qmHome.colFocusBorder : (qmHome.haylouOn ? qmHome.colAccent : "#233046")
+            antialiasing: true
+            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 90 } }
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 10 * qmHome.s
+                Loader {
+                    width: 22 * qmHome.s; height: 22 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                    sourceComponent: homeGlyphComp
+                    onLoaded: {
+                        item.glyph = "earbuds"
+                        item.iconColor = Qt.binding(function () { return qmHome.haylouOn ? qmHome.colAccentSoft : (haylouChip.isFocused ? qmHome.colText : qmHome.colMuted) })
+                    }
+                }
+                Text {
+                    text: "Haylou"
+                    color: (haylouChip.isFocused || qmHome.haylouOn) ? qmHome.colText : qmHome.colMuted
+                    font.family: qmHome.family
+                    font.pixelSize: 17 * qmHome.s
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Rectangle {
+                    width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
+                    color: qmHome.haylouOn ? qmHome.colAccentSoft : "#34415A"
+                    anchors.verticalCenter: parent.verticalCenter
+                    antialiasing: true
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                onEntered: qmHome.cb("onFocus", 1, 5)
+                onClicked: qmHome.cb("onActivateItem", 1, 5, "bt:haylou")
+            }
+        }
+    }
+
+    // ─── Layer 5: All Apps Library Sheet (Zone 2) ───
+    Rectangle {
+        id: drawerOverlay
+        anchors.fill: parent
+        color: "#F0070B12"
+        opacity: qmHome.drawerOpen ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: qmHome.drawerOpen && !qmHome.dimmed
+        }
+
+        // Drawer header
+        Item {
+            x: 112 * qmHome.s
+            y: 72 * qmHome.s
+            width: 1696 * qmHome.s
+            height: 58 * qmHome.s
+
+            Row {
+                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 12 * qmHome.s
+                spacing: 18 * qmHome.s
+
+                Text {
+                    text: "All Apps"
+                    color: qmHome.colText
+                    font.family: qmHome.family
+                    font.pixelSize: 42 * qmHome.s
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
 
                 Text {
                     text: qmHome.apps.length + (qmHome.apps.length === 1 ? " app" : " apps")
                     color: qmHome.colSubtle
                     font.family: qmHome.family
-                    font.pixelSize: 14 * qmHome.s
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 20 * qmHome.s
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Rectangle {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 44 * qmHome.s
+                width: closeRow.width + 32 * qmHome.s
+                radius: 22 * qmHome.s
+                color: "#151E2E"
+                border.width: Math.max(1, qmHome.s)
+                border.color: "#2C3B56"
+                antialiasing: true
+
+                Row {
+                    id: closeRow
+                    anchors.centerIn: parent
+                    spacing: 8 * qmHome.s
+                    Loader {
+                        width: 18 * qmHome.s; height: 18 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: homeGlyphComp
+                        onLoaded: {
+                            item.glyph = "back"
+                            item.iconColor = "#D4E0F2"
+                        }
+                    }
+                    Text {
+                        text: "Home"
+                        color: qmHome.colText
+                        font.family: qmHome.family
+                        font.pixelSize: 16 * qmHome.s
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
 
-                Text {
-                    visible: qmHome.apps.length > 12
-                    text: (qmHome.gridRowOffset > 0 ? "▲" : "△") + " " + ((qmHome.gridRowOffset + 2) * 6 < qmHome.apps.length ? "▼" : "▽")
-                    color: qmHome.colMuted
-                    font.family: qmHome.family
-                    font.pixelSize: 13 * qmHome.s
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: qmHome.drawerOpen && !qmHome.dimmed && !qmHome.launching
+                    onClicked: qmHome.cb("onCloseDrawer")
                 }
             }
         }
 
+        // 5-column spacious All Apps Grid (no inner icon frame borders)
         Item {
-            y: 32 * qmHome.s
-            width: parent.width
-            height: 390 * qmHome.s
+            x: 112 * qmHome.s
+            y: 168 * qmHome.s
+            width: 1696 * qmHome.s
+            height: 780 * qmHome.s
             clip: true
 
             Grid {
                 id: appsGrid
-                x: 0
-                y: 8 * qmHome.s - qmHome.gridRowOffset * 196 * qmHome.s
-                width: parent.width
-                columns: 6
-                rowSpacing: 18 * qmHome.s
-                columnSpacing: 18 * qmHome.s
+                x: 16 * qmHome.s
+                y: 16 * qmHome.s - qmHome.gridRowOffset * 252 * qmHome.s
+                columns: 5
+                columnSpacing: 34 * qmHome.s
+                rowSpacing: 34 * qmHome.s
                 Behavior on y { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
                 Repeater {
                     model: qmHome.apps
 
-                    Rectangle {
-                        id: appTile
+                    Item {
+                        id: appCell
                         property bool isFocused: qmHome.focusZone === 2 && qmHome.focusIndex === index
-                        width: 281 * qmHome.s
-                        height: 178 * qmHome.s
-                        radius: 22 * qmHome.s
-                        z: isFocused ? 5 : 1
-                        scale: isFocused ? 1.04 : 1.0
-                        color: isFocused ? qmHome.colFocus : qmHome.colCard
-                        border.width: isFocused ? Math.max(2, 2.5 * qmHome.s) : Math.max(1, qmHome.s)
-                        border.color: isFocused ? qmHome.colFocusBorder : qmHome.colCardBorder
-                        antialiasing: true
-                        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 90 } }
-                        Behavior on border.color { ColorAnimation { duration: 90 } }
+                        property bool isLaunching: qmHome.launching && qmHome.launchingAppId === modelData.id
+                        width: 305 * qmHome.s
+                        height: 218 * qmHome.s
+                        z: isFocused ? 10 : 1
 
-                        // Running dot
                         Rectangle {
-                            visible: !!modelData.running
-                            width: 8 * qmHome.s; height: 8 * qmHome.s; radius: 4 * qmHome.s
-                            color: qmHome.colAccentBright
-                            anchors.top: parent.top; anchors.topMargin: 14 * qmHome.s
-                            anchors.right: parent.right; anchors.rightMargin: 14 * qmHome.s
+                            id: appCard
+                            width: parent.width
+                            height: 174 * qmHome.s
+                            radius: 26 * qmHome.s
+                            scale: (appCell.isFocused || appCell.isLaunching) ? 1.045 : 1.0
+                            color: modelData.bgColor ? modelData.bgColor : "#161F30"
+                            border.width: (appCell.isFocused || appCell.isLaunching) ? Math.max(2, 3 * qmHome.s) : Math.max(1, qmHome.s)
+                            border.color: appCell.isLaunching ? qmHome.colAccentSoft : (appCell.isFocused ? qmHome.colFocusBorder : "#26344B")
                             antialiasing: true
-                        }
-
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 14 * qmHome.s
+                            Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                            Behavior on border.color { ColorAnimation { duration: 90 } }
 
                             Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 80 * qmHome.s
-                                height: 80 * qmHome.s
-                                radius: 20 * qmHome.s
-                                color: "#182235"
-                                border.width: Math.max(1, qmHome.s)
-                                border.color: "#27354F"
+                                visible: !!modelData.running
+                                width: 9 * qmHome.s; height: 9 * qmHome.s; radius: 4.5 * qmHome.s
+                                color: qmHome.colSignal
+                                anchors.top: parent.top; anchors.topMargin: 14 * qmHome.s
+                                anchors.right: parent.right; anchors.rightMargin: 14 * qmHome.s
                                 antialiasing: true
-                                clip: true
+                            }
 
-                                Image {
-                                    id: appIconImg
-                                    anchors.fill: parent
-                                    anchors.margins: 4 * qmHome.s
-                                    visible: !!modelData.icon && status === Image.Ready
-                                    source: qmHome.iconUrl(modelData.icon)
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    smooth: true
-                                    sourceSize.width: 130
-                                    sourceSize.height: 130
-                                }
-
-                                Text {
-                                    visible: appIconImg.status !== Image.Ready
-                                    anchors.centerIn: parent
-                                    text: qmHome.initialOf(modelData.title)
-                                    color: qmHome.colText
-                                    font.family: qmHome.family
-                                    font.pixelSize: 32 * qmHome.s
-                                    font.weight: Font.Bold
-                                }
+                            Image {
+                                id: appImg
+                                anchors.centerIn: parent
+                                width: 100 * qmHome.s
+                                height: 100 * qmHome.s
+                                visible: !!modelData.icon && status === Image.Ready
+                                source: modelData.icon ? qmHome.iconUrl(modelData.icon) : ""
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                smooth: true
+                                sourceSize.width: 130
+                                sourceSize.height: 130
                             }
 
                             Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: appTile.width - 28 * qmHome.s
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: modelData.title || modelData.id
-                                color: appTile.isFocused ? qmHome.colText : "#D4DBE8"
+                                visible: appImg.status !== Image.Ready
+                                anchors.centerIn: parent
+                                text: qmHome.initialOf(modelData.title)
+                                color: qmHome.colText
                                 font.family: qmHome.family
-                                font.pixelSize: 18 * qmHome.s
-                                font.weight: Font.DemiBold
+                                font.pixelSize: 42 * qmHome.s
+                                font.weight: Font.Bold
                             }
                         }
 
+                        Text {
+                            anchors.top: appCard.bottom
+                            anchors.topMargin: 14 * qmHome.s
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: appCell.isLaunching ? "Opening..." : (modelData.title || modelData.id)
+                            color: (appCell.isFocused || appCell.isLaunching) ? qmHome.colText : qmHome.colMuted
+                            font.family: qmHome.family
+                            font.pixelSize: 18 * qmHome.s
+                            font.weight: appCell.isFocused ? Font.DemiBold : Font.Normal
+                        }
+
                         MouseArea {
-                            anchors.fill: parent; hoverEnabled: true; enabled: qmHome.open && !qmHome.dimmed
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: qmHome.drawerOpen && !qmHome.dimmed && !qmHome.launching
                             onEntered: qmHome.cb("onFocus", 2, index)
-                            onClicked: qmHome.cb("onActivate", 2, index)
+                            onClicked: qmHome.cb("onActivateItem", 2, index, modelData.id)
                         }
                     }
                 }
@@ -1077,29 +1091,29 @@ Item {
         }
     }
 
-    // Bottom Status Toast / Micro-Hint
+    // ─── Layer 6: Bottom Status Toast / Micro-Hint ───
     Item {
-        x: 72 * qmHome.s
-        y: 1004 * qmHome.s
-        width: 1776 * qmHome.s
-        height: 38 * qmHome.s
+        x: 84 * qmHome.s
+        y: 1006 * qmHome.s
+        width: 1752 * qmHome.s
+        height: 40 * qmHome.s
 
         Rectangle {
             visible: qmHome.statusNote.length > 0
             anchors.centerIn: parent
-            height: 36 * qmHome.s
+            height: 38 * qmHome.s
             width: Math.min(parent.width, homeToastText.implicitWidth + 36 * qmHome.s)
-            radius: 18 * qmHome.s
-            color: "#192B47"
+            radius: 19 * qmHome.s
+            color: "#1B2E4D"
             border.width: Math.max(1, qmHome.s)
-            border.color: "#4A80C4"
+            border.color: "#4F86CC"
             antialiasing: true
 
             Text {
                 id: homeToastText
                 anchors.centerIn: parent
                 text: qmHome.statusNote
-                color: "#EAF3FF"
+                color: "#ECF4FF"
                 font.family: qmHome.family
                 font.pixelSize: 16 * qmHome.s
                 font.weight: Font.DemiBold
@@ -1109,17 +1123,19 @@ Item {
         Text {
             visible: qmHome.statusNote.length === 0
             anchors.centerIn: parent
-            text: "OK Launch   ·   Settings Quick Menu   ·   Back Return   ·   Hold Home: LG Home"
-            color: qmHome.colSubtle
+            text: qmHome.drawerOpen
+                ? "OK Launch   ·   Back Home   ·   Settings Quick Menu"
+                : "OK Open   ·   Settings Quick Menu   ·   Hold Home LG Home"
+            color: "#505F78"
             font.family: qmHome.family
-            font.pixelSize: 16 * qmHome.s
+            font.pixelSize: 15 * qmHome.s
         }
     }
 
     // Subtle dim scrim when Quick Menu is open on top
     Rectangle {
         anchors.fill: parent
-        color: "#5504070D"
+        color: "#6604070D"
         opacity: qmHome.dimmed ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }

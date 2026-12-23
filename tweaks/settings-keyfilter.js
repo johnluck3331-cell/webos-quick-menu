@@ -9,9 +9,11 @@ var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_LG_HOME_ID = "com.webos.app.home";
 var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
 var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.0";
 var QM_LONG_PRESS_MS = 600;
-var QM_HOME_COLS = 6;
+var QM_HOME_COLS = 5;
+var QM_HOME_VISIBLE_ROWS = 3;
+var QM_LAUNCH_TIMEOUT_MS = 1200;
 var QM_ROW_COUNT = 9; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: Obsidian Home default, 8: footer (Screen off | LG Settings)
 var QM_LG_ADDR = "08:ef:3b:13:ac:df";
 var QM_HAYLOU_ADDR = "00:00:00:00:16:36";
@@ -22,9 +24,16 @@ var qmLongTimerId = 0;
 var qmLongFired = false;
 var qmHomeLongTimerId = 0;
 var qmHomeLongFired = false;
+var qmLaunchTimerId = 0;
+var qmLaunching = false;
+var qmLaunchingAppId = "";
 var qmSwallowKey = 0;
 var qmFgApp = "";
 var qmApps = [];
+var qmDockItems = [];
+var qmAppsSig = "";
+var qmDockSig = "";
+var qmInputsSig = "";
 var qmNetType = "";
 var qmResumeAppId = "";
 var qmResumeTitle = "";
@@ -135,12 +144,14 @@ function qmOnForegroundChanged(r) {
         for (var i = 0; i < qmInputs.length; i++) {
             qmInputs[i].current = qmInputs[i].appId === qmFgApp;
         }
+        qmInputsSig = "";
         if (next === QM_LG_HOME_ID) {
-            if (qmHomeOnly && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
+            if (!qmLaunching && qmHomeOnly && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
                 qmHomeOpen(true);
             }
         } else {
             qmAllowLgHomeOnce = false;
+            qmClearLaunchShield();
             if (qmHomeIsOpen()) qmHomeClose();
         }
         if (qmIsOpen()) qmSyncUI();
@@ -260,6 +271,59 @@ function qmCancelHomeLongTimer() {
     qmHomeLongTimerId = 0;
 }
 
+function qmCancelLaunchTimer() {
+    if (!qmLaunchTimerId) return;
+    try {
+        if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.isRunning(qmLaunchTimerId)) {
+            genericTimer.cancel(qmLaunchTimerId);
+        }
+    } catch (e) {}
+    qmLaunchTimerId = 0;
+}
+
+function qmClearLaunchShield() {
+    qmCancelLaunchTimer();
+    qmLaunching = false;
+    qmLaunchingAppId = "";
+    if (qmHomeUI) {
+        try {
+            qmHomeUI.launching = false;
+            qmHomeUI.launchingAppId = "";
+        } catch (e) {}
+    }
+}
+
+function qmLaunchApp(appId) {
+    if (!appId || qmLaunching) return;
+    if (appId === qmFgApp) {
+        qmHomeClose();
+        return;
+    }
+    qmLaunching = true;
+    qmLaunchingAppId = String(appId);
+    if (qmHomeUI) {
+        try {
+            qmHomeUI.launching = true;
+            qmHomeUI.launchingAppId = qmLaunchingAppId;
+        } catch (e) {}
+    }
+    qmCancelLaunchTimer();
+    if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
+        qmLaunchTimerId = genericTimer.set(QM_LAUNCH_TIMEOUT_MS, function () {
+            qmLaunchTimerId = 0;
+            qmClearLaunchShield();
+            qmHomeClose();
+        });
+    }
+    try {
+        applicationManager.launch(qmLaunchingAppId);
+    } catch (e) {
+        console.warn("quick-menu launch failed: " + e);
+        qmClearLaunchShield();
+        qmHomeClose();
+    }
+}
+
 function qmFindApp(id) {
     for (var i = 0; i < qmApps.length; i++) {
         if (qmApps[i] && qmApps[i].id === id) return qmApps[i];
@@ -267,27 +331,63 @@ function qmFindApp(id) {
     return null;
 }
 
-function qmBuildHeroItems() {
+var QM_APP_BG = {
+    "com.esfand.webos": "#090B10",
+    "com.tube2027.webos": "#0E1014",
+    "com.atube.webos": "#0D0D12",
+    "com.wolfwire.webos": "#0B0F17",
+    "org.webosbrew.hbchannel": "#2B1424",
+    "com.tvweb.dashboard": "#0A0D14",
+    "com.webos.app.discovery": "#2E7D4F",
+    "com.webos.app.mediadiscovery": "#1A2942",
+    "com.webos.app.browser": "#182D4A",
+    "com.webos.app.homeconnect": "#1A2B3A",
+    "com.webos.app.igallery": "#29223B",
+    "com.webos.app.sportsteamsettings": "#2F2226",
+    "amazon.alexa.view": "#122C3A"
+};
+
+function qmBuildDockItems() {
     var out = [];
-    var used = {};
     var esfand = qmFindApp("com.esfand.webos");
-    if (esfand) {
-        out.push({
-            id: esfand.id, appId: esfand.id, title: esfand.title || "Esfand",
-            subtitle: "Movies & Series", badge: "Cinema", icon: esfand.icon,
-            accent: "#263B82F6", isInput: false, isXbox: false, signal: false, running: esfand.id === qmFgApp
-        });
-        used[esfand.id] = true;
-    }
+    out.push({
+        id: "com.esfand.webos", appId: "com.esfand.webos",
+        title: (esfand && esfand.title) || "Esfand",
+        eyebrow: "CINEMA",
+        subtitle: "Movies & Series",
+        icon: esfand ? esfand.icon : "",
+        glyph: esfand && esfand.icon ? "" : "",
+        tileBg: "#090B10",
+        glow: "#333B82F6",
+        tint: "#7CC0FF",
+        isXbox: false, isDrawer: false, signal: false, running: qmFgApp === "com.esfand.webos"
+    });
     var tube = qmFindApp("com.tube2027.webos");
-    if (tube) {
-        out.push({
-            id: tube.id, appId: tube.id, title: tube.title || "Tube 2027",
-            subtitle: "Ad-Free YouTube", badge: "Video", icon: tube.icon,
-            accent: "#26EF4444", isInput: false, isXbox: false, signal: false, running: tube.id === qmFgApp
-        });
-        used[tube.id] = true;
-    }
+    out.push({
+        id: "com.tube2027.webos", appId: "com.tube2027.webos",
+        title: (tube && tube.title) || "Tube 2027",
+        eyebrow: "VIDEO",
+        subtitle: "Ad-Free YouTube",
+        icon: tube ? tube.icon : "",
+        glyph: "",
+        tileBg: "#0E1014",
+        glow: "#30EF4444",
+        tint: "#FF8A8A",
+        isXbox: false, isDrawer: false, signal: false, running: qmFgApp === "com.tube2027.webos"
+    });
+    var atube = qmFindApp("com.atube.webos");
+    out.push({
+        id: "com.atube.webos", appId: "com.atube.webos",
+        title: (atube && atube.title) || "ATube",
+        eyebrow: "STREAMING",
+        subtitle: "Fast YouTube Client",
+        icon: atube ? atube.icon : "",
+        glyph: "",
+        tileBg: "#0D0D12",
+        glow: "#2CE11D48",
+        tint: "#FF8BA7",
+        isXbox: false, isDrawer: false, signal: false, running: qmFgApp === "com.atube.webos"
+    });
     var xboxInp = null;
     for (var xi = 0; xi < qmInputs.length; xi++) {
         if (qmInputs[xi] && (qmInputs[xi].id === "HDMI_3" || /xbox/i.test(qmInputs[xi].label || ""))) {
@@ -295,40 +395,72 @@ function qmBuildHeroItems() {
             break;
         }
     }
-    if (xboxInp) {
-        out.push({
-            id: xboxInp.id, appId: xboxInp.appId, title: xboxInp.label || "Xbox",
-            subtitle: xboxInp.signal ? "HDMI 3 · Signal Active" : "HDMI 3 · Console",
-            badge: "4K 120Hz", icon: "", accent: "#2622C55E",
-            isInput: true, isXbox: true, signal: !!xboxInp.signal, running: xboxInp.appId === qmFgApp
-        });
-    }
-    var fourthPref = ["com.atube.webos", "netflix", "com.webos.app.mediadiscovery", "com.wolfwire.webos", "com.webos.app.browser"];
-    for (var pi = 0; pi < fourthPref.length && out.length < 4; pi++) {
-        var pref = qmFindApp(fourthPref[pi]);
-        if (pref && !used[pref.id]) {
-            out.push({
-                id: pref.id, appId: pref.id, title: pref.title,
-                subtitle: pref.id === "com.wolfwire.webos" ? "VPN Protection" : "Quick Launch",
-                badge: pref.id === "com.webos.app.mediadiscovery" ? "Media" : "App",
-                icon: pref.icon, accent: "#2660A5FA",
-                isInput: false, isXbox: false, signal: false, running: pref.id === qmFgApp
-            });
-            used[pref.id] = true;
-        }
-    }
-    for (var ai = 0; ai < qmApps.length && out.length < 4; ai++) {
-        var a = qmApps[ai];
-        if (a && !used[a.id]) {
-            out.push({
-                id: a.id, appId: a.id, title: a.title,
-                subtitle: "Quick Launch", badge: "App", icon: a.icon,
-                accent: "#2660A5FA", isInput: false, isXbox: false, signal: false, running: a.id === qmFgApp
-            });
-            used[a.id] = true;
-        }
-    }
+    out.push({
+        id: xboxInp ? xboxInp.id : "HDMI_3",
+        appId: xboxInp ? xboxInp.appId : "com.webos.app.hdmi3",
+        title: (xboxInp && xboxInp.label) || "Xbox",
+        eyebrow: "CONSOLE · HDMI 3",
+        subtitle: (xboxInp && xboxInp.signal) ? "4K 120Hz · Signal Active" : "4K 120Hz · HDMI 2.1",
+        icon: "",
+        glyph: "xbox",
+        tileBg: "#0F241A",
+        glow: "#3022C55E",
+        tint: "#5CE68B",
+        isXbox: true, isDrawer: false, signal: !!(xboxInp && xboxInp.signal), running: qmFgApp === "com.webos.app.hdmi3"
+    });
+    var vpn = qmFindApp("com.wolfwire.webos");
+    out.push({
+        id: "com.wolfwire.webos", appId: "com.wolfwire.webos",
+        title: (vpn && vpn.title) || "WolfWire VPN",
+        eyebrow: "PRIVACY",
+        subtitle: "Encrypted Tunnel",
+        icon: vpn ? vpn.icon : "",
+        glyph: "",
+        tileBg: "#0B0F17",
+        glow: "#306366F1",
+        tint: "#9DB5FF",
+        isXbox: false, isDrawer: false, signal: false, running: qmFgApp === "com.wolfwire.webos"
+    });
+    out.push({
+        id: "drawer", appId: "",
+        title: "All Apps",
+        eyebrow: "LIBRARY",
+        subtitle: qmApps.length + (qmApps.length === 1 ? " installed app" : " installed apps"),
+        icon: "",
+        glyph: "apps",
+        tileBg: "#162033",
+        glow: "#2660A5FA",
+        tint: "#9BC8FF",
+        isXbox: false, isDrawer: true, signal: false, running: false
+    });
     return out;
+}
+
+function qmInputsSignature(list) {
+    var parts = [];
+    for (var i = 0; i < list.length; i++) {
+        var d = list[i];
+        parts.push((d.id || "") + ":" + (d.label || "") + ":" + (d.signal ? 1 : 0) + ":" + (d.current ? 1 : 0));
+    }
+    return parts.join("|");
+}
+
+function qmAppsSignature(list) {
+    var parts = [];
+    for (var i = 0; i < list.length; i++) {
+        var a = list[i];
+        parts.push((a.id || "") + ":" + (a.title || "") + ":" + (a.icon || "") + ":" + (a.running ? 1 : 0));
+    }
+    return parts.join("|");
+}
+
+function qmDockSignature(list) {
+    var parts = [];
+    for (var i = 0; i < list.length; i++) {
+        var d = list[i];
+        parts.push((d.id || "") + ":" + (d.icon || "") + ":" + (d.signal ? 1 : 0) + ":" + (d.running ? 1 : 0) + ":" + (d.subtitle || ""));
+    }
+    return parts.join("|");
 }
 
 function qmUpdateResume() {
@@ -362,18 +494,35 @@ function qmSyncHomeUI() {
         qmUpdateResume();
         qmHomeUI.clockText = qmClockNow();
         qmHomeUI.dateText = qmDateNow();
-        qmHomeUI.greetingText = qmGreetingNow();
         qmHomeUI.resumeAppId = qmResumeAppId;
         qmHomeUI.resumeTitle = qmResumeTitle;
         qmHomeUI.networkType = qmNetType;
         qmHomeUI.lgSoundOn = qmLgOn;
         qmHomeUI.haylouOn = qmHaylouOn;
-        qmHomeUI.inputs = qmInputs.slice();
+
+        var inSig = qmInputsSignature(qmInputs);
+        if (inSig !== qmInputsSig) {
+            qmInputsSig = inSig;
+            qmHomeUI.inputs = qmInputs.slice();
+        }
+
         for (var i = 0; i < qmApps.length; i++) {
             qmApps[i].running = qmApps[i].id === qmFgApp;
         }
-        qmHomeUI.apps = qmApps.slice();
-        qmHomeUI.heroItems = qmBuildHeroItems();
+        var aSig = qmAppsSignature(qmApps);
+        if (aSig !== qmAppsSig) {
+            qmAppsSig = aSig;
+            qmHomeUI.apps = qmApps.slice();
+        }
+
+        var dock = qmBuildDockItems();
+        qmDockItems = dock;
+        var dSig = qmDockSignature(dock);
+        if (dSig !== qmDockSig) {
+            qmDockSig = dSig;
+            qmHomeUI.dockItems = dock.slice();
+        }
+
         qmHomeUI.dimmed = qmIsOpen();
     } catch (e) {
         console.warn("quick-menu home sync: " + e);
@@ -491,20 +640,25 @@ function qmRefreshApps() {
             "com.esfand.webos": 1,
             "com.tube2027.webos": 2,
             "com.atube.webos": 3,
-            "com.wolfwire.webos": 4
+            "com.wolfwire.webos": 4,
+            "com.webos.app.mediadiscovery": 5,
+            "com.webos.app.browser": 6,
+            "com.webos.app.discovery": 7,
+            "org.webosbrew.hbchannel": 8
         };
         var out = [];
         for (var i = 0; i < r.launchPoints.length; i++) {
             var a = r.launchPoints[i];
             if (!a || !a.id) continue;
-            if (a.id === QM_LG_HOME_ID || a.id === "com.tvweb.home" || /^com\.webos\.app\.hdmi\d$/i.test(a.id)) continue;
+            var id = String(a.id);
+            if (id === QM_LG_HOME_ID || id === "com.tvweb.home" || id === "io.github.johnluck3331.quickmenu" || /^com\.webos\.app\.hdmi\d$/i.test(id)) continue;
             out.push({
-                id: String(a.id),
-                title: String(a.title || a.id),
+                id: id,
+                title: String(a.title || id),
                 icon: String(a.largeIcon || a.icon || ""),
-                bgColor: String(a.bgColor || ""),
+                bgColor: QM_APP_BG[id] || String(a.bgColor || "#161F30"),
                 removable: !!a.removable,
-                running: String(a.id) === qmFgApp
+                running: id === qmFgApp
             });
         }
         out.sort(function (a, b) {
@@ -736,9 +890,10 @@ function qmStepRow(row, delta) {
 function qmSelectInput(idx) {
     var inp = qmInputs[idx];
     qmClose();
-    qmHomeClose();
-    if (inp && inp.appId && inp.appId !== qmFgApp) {
-        try { applicationManager.launch(inp.appId); } catch (e) {}
+    if (inp && inp.appId) {
+        qmLaunchApp(inp.appId);
+    } else {
+        qmHomeClose();
     }
 }
 
@@ -759,6 +914,7 @@ function qmOpenLgSettings() {
 
 function qmOpenLgHome() {
     qmAllowLgHomeOnce = true;
+    qmClearLaunchShield();
     qmClose();
     qmHomeClose();
     try {
@@ -880,19 +1036,52 @@ function qmEnsureHomeUI() {
         }
         qmHomeUI.callbacks = {
             onFocus: function (zone, idx) {
-                if (!qmHomeUI) return;
+                if (!qmHomeUI || qmLaunching) return;
                 qmHomeUI.focusZone = zone;
                 qmHomeUI.focusIndex = idx;
                 if (zone === 2) {
                     var row = Math.floor(idx / QM_HOME_COLS);
                     if (row < qmHomeUI.gridRowOffset) qmHomeUI.gridRowOffset = row;
-                    else if (row > qmHomeUI.gridRowOffset + 1) qmHomeUI.gridRowOffset = row - 1;
+                    else if (row > qmHomeUI.gridRowOffset + (QM_HOME_VISIBLE_ROWS - 1)) qmHomeUI.gridRowOffset = row - (QM_HOME_VISIBLE_ROWS - 1);
                 }
             },
             onActivate: qmHomeActivate,
-            onResume: function () { qmHomeClose(); },
-            onOpenQuickMenu: qmOpen,
-            onClose: qmHomeClose
+            onActivateItem: function (zone, idx, itemId) {
+                if (qmLaunching) return;
+                if (itemId === "drawer") {
+                    if (qmHomeUI) {
+                        qmHomeUI.focusZone = 2;
+                        qmHomeUI.focusIndex = 0;
+                        qmHomeUI.gridRowOffset = 0;
+                    }
+                    return;
+                }
+                if (itemId === "bt:lg") { qmSetBt("lg", !qmLgOn); return; }
+                if (itemId === "bt:haylou") { qmSetBt("haylou", !qmHaylouOn); return; }
+                if (itemId) {
+                    qmLaunchApp(itemId);
+                    return;
+                }
+                qmHomeActivate(zone, idx);
+            },
+            onCloseDrawer: function () {
+                if (!qmHomeUI || qmLaunching) return;
+                qmHomeUI.focusZone = 0;
+                qmHomeUI.focusIndex = 5;
+                qmHomeUI.gridRowOffset = 0;
+            },
+            onResume: function () {
+                if (qmLaunching) return;
+                qmHomeClose();
+            },
+            onOpenQuickMenu: function () {
+                if (qmLaunching) return;
+                qmOpen();
+            },
+            onClose: function () {
+                if (qmLaunching) return;
+                qmHomeClose();
+            }
         };
         qmSyncHomeUI();
         return qmHomeUI;
@@ -921,6 +1110,7 @@ function qmHomeOpen(isAuto) {
         return;
     }
     qmBootRetry = 0;
+    qmClearLaunchShield();
     ui.focusZone = 0;
     ui.focusIndex = 0;
     ui.gridRowOffset = 0;
@@ -951,41 +1141,31 @@ function qmHomeMove(dx, dy) {
     if (!qmHomeUI) return;
     var z = qmHomeUI.focusZone;
     var idx = qmHomeUI.focusIndex;
-    var heroes = qmHomeUI.heroItems || [];
-    var heroLen = heroes.length;
+    var dockLen = qmDockItems.length || 6;
     var appsLen = qmApps.length;
 
     if (z === 0) {
-        if (dx !== 0 && heroLen > 0) {
-            qmHomeUI.focusIndex = (idx + dx + heroLen) % heroLen;
+        if (dx !== 0 && dockLen > 0) {
+            qmHomeUI.focusIndex = (idx + dx + dockLen) % dockLen;
         } else if (dy > 0) {
             qmHomeUI.focusZone = 1;
-            qmHomeUI.focusIndex = Math.min(7, idx * 2);
-        } else if (dy < 0 && appsLen > 0) {
-            var lastRow = Math.floor((appsLen - 1) / QM_HOME_COLS);
-            var col = Math.min(QM_HOME_COLS - 1, idx);
-            qmHomeUI.focusZone = 2;
-            qmHomeUI.focusIndex = Math.min(appsLen - 1, lastRow * QM_HOME_COLS + col);
-            qmHomeUI.gridRowOffset = Math.max(0, lastRow - 1);
+            qmHomeUI.focusIndex = Math.min(5, idx);
         }
     } else if (z === 1) {
         if (dx !== 0) {
-            qmHomeUI.focusIndex = (idx + dx + 8) % 8;
+            qmHomeUI.focusIndex = (idx + dx + 6) % 6;
         } else if (dy < 0) {
-            if (heroLen > 0) {
-                qmHomeUI.focusZone = 0;
-                qmHomeUI.focusIndex = Math.min(heroLen - 1, Math.floor(idx / 2));
-            }
+            qmHomeUI.focusZone = 0;
+            qmHomeUI.focusIndex = Math.min(dockLen - 1, idx);
         } else if (dy > 0 && appsLen > 0) {
-            var targetCol = Math.min(QM_HOME_COLS - 1, Math.floor(idx * QM_HOME_COLS / 8));
-            var topRow = Math.max(0, qmHomeUI.gridRowOffset);
             qmHomeUI.focusZone = 2;
-            qmHomeUI.focusIndex = Math.min(appsLen - 1, topRow * QM_HOME_COLS + targetCol);
+            qmHomeUI.focusIndex = 0;
+            qmHomeUI.gridRowOffset = 0;
         }
     } else if (z === 2) {
         if (appsLen <= 0) {
-            qmHomeUI.focusZone = 1;
-            qmHomeUI.focusIndex = 0;
+            qmHomeUI.focusZone = 0;
+            qmHomeUI.focusIndex = Math.min(dockLen - 1, 5);
             return;
         }
         var row = Math.floor(idx / QM_HOME_COLS);
@@ -996,12 +1176,13 @@ function qmHomeMove(dx, dy) {
                 qmHomeUI.focusIndex = nextIdx;
                 var nr = Math.floor(nextIdx / QM_HOME_COLS);
                 if (nr < qmHomeUI.gridRowOffset) qmHomeUI.gridRowOffset = nr;
-                else if (nr > qmHomeUI.gridRowOffset + 1) qmHomeUI.gridRowOffset = nr - 1;
+                else if (nr > qmHomeUI.gridRowOffset + (QM_HOME_VISIBLE_ROWS - 1)) qmHomeUI.gridRowOffset = nr - (QM_HOME_VISIBLE_ROWS - 1);
             }
         } else if (dy < 0) {
             if (row === 0) {
-                qmHomeUI.focusZone = 1;
-                qmHomeUI.focusIndex = Math.min(7, Math.floor(c * 8 / QM_HOME_COLS));
+                qmHomeUI.focusZone = 0;
+                qmHomeUI.focusIndex = Math.min(dockLen - 1, 5);
+                qmHomeUI.gridRowOffset = 0;
             } else {
                 var upRow = row - 1;
                 qmHomeUI.focusIndex = Math.min(appsLen - 1, upRow * QM_HOME_COLS + c);
@@ -1012,25 +1193,27 @@ function qmHomeMove(dx, dy) {
             if (row < maxRow) {
                 var downRow = row + 1;
                 qmHomeUI.focusIndex = Math.min(appsLen - 1, downRow * QM_HOME_COLS + c);
-                if (downRow > qmHomeUI.gridRowOffset + 1) qmHomeUI.gridRowOffset = downRow - 1;
+                if (downRow > qmHomeUI.gridRowOffset + (QM_HOME_VISIBLE_ROWS - 1)) qmHomeUI.gridRowOffset = downRow - (QM_HOME_VISIBLE_ROWS - 1);
             }
         }
     }
 }
 
 function qmHomeActivate(zone, idx) {
-    if (!qmHomeUI) return;
+    if (!qmHomeUI || qmLaunching) return;
     var z = (zone !== undefined) ? zone : qmHomeUI.focusZone;
     var i = (idx !== undefined) ? idx : qmHomeUI.focusIndex;
 
     if (z === 0) {
-        var heroes = qmHomeUI.heroItems || [];
-        var h = heroes[i];
-        if (!h || !h.appId) return;
-        qmHomeClose();
-        if (h.appId !== qmFgApp) {
-            try { applicationManager.launch(h.appId); } catch (e) {}
+        var item = qmDockItems[i];
+        if (!item) return;
+        if (item.isDrawer) {
+            qmHomeUI.focusZone = 2;
+            qmHomeUI.focusIndex = 0;
+            qmHomeUI.gridRowOffset = 0;
+            return;
         }
+        if (item.appId) qmLaunchApp(item.appId);
     } else if (z === 1) {
         if (i >= 0 && i < 4) {
             qmSelectInput(i);
@@ -1038,26 +1221,11 @@ function qmHomeActivate(zone, idx) {
             qmSetBt("lg", !qmLgOn);
         } else if (i === 5) {
             qmSetBt("haylou", !qmHaylouOn);
-        } else if (i === 6) {
-            qmOpen();
-        } else if (i === 7) {
-            qmClose();
-            qmHomeClose();
-            if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
-                genericTimer.set(350, function () {
-                    qmLuna("com.webos.service.tvpower", "/power/turnOffScreen", { standbyMode: "active" });
-                });
-            } else {
-                qmLuna("com.webos.service.tvpower", "/power/turnOffScreen", { standbyMode: "active" });
-            }
         }
     } else if (z === 2) {
         var app = qmApps[i];
         if (!app || !app.id) return;
-        qmHomeClose();
-        if (app.id !== qmFgApp) {
-            try { applicationManager.launch(app.id); } catch (e) {}
-        }
+        qmLaunchApp(app.id);
     }
 }
 
@@ -1174,11 +1342,16 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
 
         var qmOpenNow = qmIsOpen();
         var homeOpenNow = qmHomeIsOpen();
-        if (!qmOpenNow && !homeOpenNow) return KeyPolicy.NextPolicy;
+        if (!qmOpenNow && !homeOpenNow && !qmLaunching) return KeyPolicy.NextPolicy;
 
-        // Volume keys always work seamlessly while Quick Menu or Home Screen is open
+        // Volume keys always work seamlessly while Quick Menu, Home Screen, or Launch Shield is active
         if (typeof Qt !== "undefined" && (key === Qt.Key_VolumeUp || key === Qt.Key_VolumeDown || key === Qt.Key_VolumeMute)) {
             return KeyPolicy.NextPolicy;
+        }
+
+        // Launch shield: absorb stray keys/releases until foreground app takes over
+        if (qmLaunching) {
+            return KeyPolicy.Accepted;
         }
 
         var isBack = (typeof WebOS !== "undefined" && (key === WebOS.Key_webOS_Back || key === WebOS.Key_webOS_Exit)) ||
@@ -1211,6 +1384,7 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
             }
             if (key === Qt.Key_Return || key === Qt.Key_Enter) {
                 if (pressed && !autoRepeat) {
+                    qmSwallowKey = key;
                     if (qmUI.bumpIdle) qmUI.bumpIdle();
                     qmActivateRow(qmUI.focusRow);
                 }
@@ -1223,7 +1397,11 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
         if (isBack) {
             if (pressed) {
                 qmSwallowKey = key;
-                if (!(qmHomeOnly && qmFgApp === QM_LG_HOME_ID)) {
+                if (qmHomeUI && qmHomeUI.focusZone === 2) {
+                    qmHomeUI.focusZone = 0;
+                    qmHomeUI.focusIndex = 5;
+                    qmHomeUI.gridRowOffset = 0;
+                } else if (!(qmHomeOnly && qmFgApp === QM_LG_HOME_ID)) {
                     qmHomeClose();
                 }
             }
@@ -1239,7 +1417,10 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
             return KeyPolicy.Accepted;
         }
         if (key === Qt.Key_Return || key === Qt.Key_Enter) {
-            if (pressed && !autoRepeat) qmHomeActivate();
+            if (pressed && !autoRepeat) {
+                qmSwallowKey = key;
+                qmHomeActivate();
+            }
             return KeyPolicy.Accepted;
         }
 
