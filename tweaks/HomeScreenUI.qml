@@ -4,11 +4,12 @@ Item {
     id: qmHome
     objectName: "quickMenuHomeOverlay"
     anchors.fill: parent
-    z: 9990
+    z: 0
 
     property real s: width > 0 ? width / 1920 : 1
     property string family: "LG Smart UI"
     property bool open: false
+    property bool instantOff: false
     property bool dimmed: false
     property bool launching: false
     property string launchingAppId: ""
@@ -72,7 +73,7 @@ Item {
     visible: opacity > 0
     enabled: open || launching
     opacity: (open || launching) ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+    Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
     onOpenChanged: {
         if (!open) {
@@ -464,7 +465,7 @@ Item {
         height: 290 * qmHome.s
         opacity: qmHome.drawerOpen ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
         Column {
             anchors.left: parent.left
@@ -572,7 +573,7 @@ Item {
         antialiasing: true
         opacity: qmHome.drawerOpen ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
         // Crisp 1px top glass rim inside shell
         Rectangle {
@@ -726,7 +727,7 @@ Item {
         spacing: 14 * qmHome.s
         opacity: qmHome.drawerOpen ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
         // 0..3: HDMI 1..4
         Repeater {

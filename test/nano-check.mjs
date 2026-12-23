@@ -107,6 +107,7 @@ let mockFgApp = 'com.tube2027.webos';
 const uiObj = {
   objectName: 'quickMenuOverlay',
   open: false,
+  instantOff: false,
   focusRow: 1,
   focusCol: 0,
   clockText: '',
@@ -139,6 +140,7 @@ let _homeApps = [];
 const homeObj = {
   objectName: 'quickMenuHomeOverlay',
   open: false,
+  instantOff: false,
   dimmed: false,
   launching: false,
   launchingAppId: '',
@@ -180,11 +182,14 @@ const kfBox = {
     Key_VolumeDown: 2010,
     Key_VolumeMute: 2011,
     Key_Super_L: 2012,
+    Key_PowerOff: 2013,
+    Key_Standby: 2014,
+    Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.0.1') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.0') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.1') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -542,6 +547,30 @@ assert.equal(homeObj.open, false);
 mockFgApp = 'com.webos.app.home';
 kfBox.lunaCall.emit('com.webos.applicationManager', '/getForegroundAppInfo', { appId: mockFgApp });
 assert.equal(homeObj.open, true);
+
+// Power-off & Suspend instantly hide both overlays (0 ms, instantOff = true) and pass key through
+homeObj.open = true;
+uiObj.open = true;
+homeObj.instantOff = false;
+uiObj.instantOff = false;
+assert.equal(sendKey(kfBox.Qt.Key_PowerOff, true), kfBox.KeyPolicy.NextPolicy);
+assert.equal(homeObj.open, false);
+assert.equal(homeObj.instantOff, true);
+assert.equal(uiObj.open, false);
+assert.equal(uiObj.instantOff, true);
+
+// tvpowerd leaving Active (e.g. Active Standby / Prepare Suspend) also hides instantly
+homeObj.open = true;
+homeObj.instantOff = false;
+kfBox.lunaCall.emit('com.webos.service.tvpower', '/power/getPowerState', { state: 'Active Standby' });
+assert.equal(homeObj.open, false);
+assert.equal(homeObj.instantOff, true);
+
+// Returning to Active with homeOnly=true re-opens Home cleanly with instantOff reset
+mockFgApp = 'com.webos.app.home';
+kfBox.lunaCall.emit('com.webos.service.tvpower', '/power/getPowerState', { state: 'Active' });
+assert.equal(homeObj.open, true);
+assert.equal(homeObj.instantOff, false);
 
 // Turning Row 7 OFF restores stock LG Home and closes Obsidian Home
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);

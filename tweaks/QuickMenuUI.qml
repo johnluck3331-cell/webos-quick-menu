@@ -4,11 +4,12 @@ Item {
     id: qm
     objectName: "quickMenuOverlay"
     anchors.fill: parent
-    z: 9999
+    z: 0
 
     property real s: width > 0 ? width / 1920 : 1
     property string family: "LG Smart UI"
     property bool open: false
+    property bool instantOff: false
     property var callbacks: ({})
 
     property string clockText: ""
@@ -60,7 +61,7 @@ Item {
     visible: opacity > 0
     enabled: open
     opacity: open ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+    Behavior on opacity { enabled: !qm.instantOff; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
     onOpenChanged: {
         if (open) {

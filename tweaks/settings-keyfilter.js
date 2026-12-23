@@ -8,8 +8,8 @@
 var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_LG_HOME_ID = "com.webos.app.home";
 var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.0";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.0.1";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.0.1";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
@@ -161,11 +161,36 @@ function qmOnForegroundChanged(r) {
     }
 }
 
+function qmHideForPowerOff() {
+    qmClearLaunchShield();
+    qmCancelLongTimer();
+    qmCancelHomeLongTimer();
+    if (qmUI) {
+        try {
+            qmUI.instantOff = true;
+            qmUI.open = false;
+        } catch (e) {}
+    }
+    if (qmHomeUI) {
+        try {
+            qmHomeUI.instantOff = true;
+            qmHomeUI.open = false;
+            qmHomeUI.dimmed = false;
+        } catch (e) {}
+    }
+}
+
 function qmOnPowerChanged(r) {
     try {
-        if (!r || !r.state) return;
+        if (!r || (!r.state && !r.processing)) return;
         var prev = qmPowerState;
-        qmPowerState = String(r.state);
+        if (r.state) qmPowerState = String(r.state);
+        var proc = r.processing ? String(r.processing) : "";
+        // Hide immediately (0 ms) whenever leaving Active or preparing power-off/suspend/screen-off
+        if (qmPowerState !== "Active" || /power\s*off|suspend|standby|screen\s*off/i.test(proc)) {
+            qmHideForPowerOff();
+            return;
+        }
         if (qmPowerState === "Active" && prev !== "Active" && qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
             qmHomeOpen(true);
         }
@@ -962,6 +987,20 @@ function qmActivateRow(row, col) {
     }
 }
 
+function qmApplyNativeStack() {
+    try {
+        var vol = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume : null;
+        if (!vol) return;
+        // Native order: ... notification -> HomeScreenUI -> QuickMenuUI -> Volume -> ScreenSaver -> ScreenCover (instant black power-off)
+        if (qmUI && typeof qmUI.stackBefore === "function") qmUI.stackBefore(vol);
+        if (qmHomeUI && typeof qmHomeUI.stackBefore === "function") {
+            qmHomeUI.stackBefore(qmUI || vol);
+        }
+    } catch (e) {
+        console.warn("quick-menu stack: " + e);
+    }
+}
+
 function qmEnsureUI() {
     if (qmUI) return qmUI;
     try {
@@ -981,6 +1020,7 @@ function qmEnsureUI() {
             console.warn("quick-menu QML createObject returned null");
             return null;
         }
+        qmApplyNativeStack();
         qmUI.callbacks = {
             onStep: qmStepRow,
             onActivate: qmActivateRow,
@@ -1034,6 +1074,7 @@ function qmEnsureHomeUI() {
             console.warn("quick-menu Home QML createObject returned null");
             return null;
         }
+        qmApplyNativeStack();
         qmHomeUI.callbacks = {
             onFocus: function (zone, idx) {
                 if (!qmHomeUI || qmLaunching) return;
@@ -1111,6 +1152,8 @@ function qmHomeOpen(isAuto) {
     }
     qmBootRetry = 0;
     qmClearLaunchShield();
+    qmApplyNativeStack();
+    ui.instantOff = false;
     ui.focusZone = 0;
     ui.focusIndex = 0;
     ui.gridRowOffset = 0;
@@ -1236,6 +1279,8 @@ function qmOpen() {
         qmOpenLgSettings();
         return;
     }
+    qmApplyNativeStack();
+    ui.instantOff = false;
     ui.focusRow = 1; // Start directly on Backlight for 1-press D-pad control
     ui.focusCol = 0;
     qmSyncUI();
@@ -1264,6 +1309,14 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
         if (!pressed && qmSwallowKey && key === qmSwallowKey) {
             qmSwallowKey = 0;
             return KeyPolicy.Accepted;
+        }
+
+        // Power / Sleep / Standby keys: hide overlays instantly (0 ms) so LG's shutdown curtain appears immediately
+        var isPower = (typeof Qt !== "undefined" && (key === Qt.Key_PowerOff || key === Qt.Key_Standby || key === Qt.Key_Sleep)) ||
+                      (typeof WebOS !== "undefined" && key === WebOS.Key_webOS_LocalPower);
+        if (isPower) {
+            qmHideForPowerOff();
+            return KeyPolicy.NextPolicy;
         }
 
         // Home key: short-press toggles Obsidian Horizon Home Screen; long-press (>=600ms) opens stock LG Home
