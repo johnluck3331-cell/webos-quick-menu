@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const ROOT = path.join(__dirname, '..'), REPO = 'https://github.com/johnluck3331-cell/webos-quick-menu', T = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ipk-'));
 const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim(), info = Object.assign(JSON.parse(fs.readFileSync(path.join(ROOT, 'tv-app/appinfo.json'))), { version }), id = info.id;
 const app = path.join(T, 'data/usr/palm/applications', id), pkg = path.join(T, 'data/usr/palm/packages', id), name = `${id}_${version}_all.ipk`;
-const TEXT_EXT = /\.(?:sh|js|json|html|css|svg)$/i, LF_NAME = /^(?:LICENSE|VERSION)$/i;
+const TEXT_EXT = /\.(?:sh|js|json|html|css|svg|qml)$/i, LF_NAME = /^(?:LICENSE|VERSION)$/i;
 function copyClean(src, dst) {
   if (TEXT_EXT.test(src) || LF_NAME.test(path.basename(src))) {
     fs.writeFileSync(dst, fs.readFileSync(src, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
@@ -17,9 +17,9 @@ fs.cpSync(path.join(ROOT, 'tv-app'), app, { recursive: true });
 for (const entry of fs.readdirSync(app)) copyClean(path.join(app, entry), path.join(app, entry));
 fs.copyFileSync(path.join(ROOT, 'app/icon.png'), path.join(app, 'icon.png'));
 fs.writeFileSync(path.join(app, 'appinfo.json'), JSON.stringify(info, null, 2) + '\n');
-// Only what the project itself has in git, without what the TV does not need
+// Only what the TV needs (excludes desktop demo.js, tools/ipk.js, and unused webOS 11 .astc files)
 for (const f of execFileSync('git', ['ls-files', 'app', 'glasshouse', 'logo-page', 'tools', 'tweaks', 'splash/presets', 'install.sh', 'quick-menu.sh', 'LICENSE', 'VERSION'], { cwd: ROOT, encoding: 'utf8' }).trim().split(/\r?\n/))
-  if (f && f !== 'tools/ipk.js') { const to = path.join(app, 'project', f); fs.mkdirSync(path.dirname(to), { recursive: true }); copyClean(path.join(ROOT, f), to); }
+  if (f && f !== 'tools/ipk.js' && f !== 'app/demo.js' && !/\.astc$/i.test(f)) { const to = path.join(app, 'project', f); fs.mkdirSync(path.dirname(to), { recursive: true }); copyClean(path.join(ROOT, f), to); }
 fs.mkdirSync(pkg, { recursive: true });
 fs.writeFileSync(path.join(pkg, 'packageinfo.json'), JSON.stringify({ app: id, id, loc_name: info.title, package_format_version: 2, vendor: info.vendor, version }));
 fs.mkdirSync(path.join(T, 'control'));

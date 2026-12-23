@@ -59,7 +59,7 @@
     short: { colorTemperature: 'Color temp.', wolwowlOnOff: 'Wake from phone', gammaLevel: 'Gamma adjust', filmMakerMode: 'Filmmaker auto', freesync: 'FreeSync', simplinkAutoPowerOn: 'Power together', instantGameResponse: 'Instant game', localDimming: 'Local dimming', blackLevel: 'HDMI black' },
     hold: 'Hold OK to add to the quick menu', unhold: 'Hold OK to remove from the quick menu',
     values: {
-      off: 'Off', on: 'On', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', min: 'Minimum', med: 'Medium', max: 'Maximum', user: 'User', standard: 'Standard', normal: 'Normal',
+      off: 'Off', on: 'On', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', wide: 'Wide', min: 'Minimum', med: 'Medium', max: 'Maximum', user: 'User', standard: 'Standard', normal: 'Normal',
       light: 'Light', strong: 'Strong', slow: 'Slow', fast: 'Fast', 'very slow': 'Very slow', small: 'Small', large: 'Large', level1: 'Level 1', level2: 'Level 2', original: 'Original',
       native: 'Native', dynamic: 'Dynamic', detail: 'Detail', highlight: 'Brightness', '16x9': '16:9', '4x3': '4:3', '4k': '4K', pcm: 'PCM', passThrough: 'Pass through', bitstream: 'Bitstream',
       topLeft: 'Top left', topRight: 'Top right', bottomLeft: 'Bottom left', bottomRight: 'Bottom right', stand: 'Stand', wall_mount: 'Wall',
@@ -134,7 +134,7 @@
     short: { colorTemperature: 'Temp. de cor', wolwowlOnOff: 'Ligar pelo celular', gammaLevel: 'Ajuste de gama', eyeComfortMode: 'Menos luz azul', energySaving: 'Economia', hdrDynamicToneMapping: 'Tons HDR', color: 'Intensidade', gameColorDepth: 'Intensidade', filmMakerMode: 'Filmmaker auto', autoVolume: 'Volume auto', inputAudioFormat: 'Áudio HDMI', inputOptimization: 'Latência', enableALLM: 'Baixa latência', fpsCounter: 'FPS na tela', freesync: 'FreeSync', dynamicContrast: 'Contraste din.', superResolution: 'Super resol.', noiseReduction: 'Ruído', smoothGradation: 'Degradê', whiteBalanceMethod: 'Bal. de branco', screenSaverTimer: 'Proteção de tela', pointerSpeed: 'Vel. do cursor', pointerSize: 'Tam. do cursor' },
     hold: 'Segure OK para pôr no menu rápido', unhold: 'Segure OK para tirar do menu rápido',
     values: {
-      off: 'Desligado', on: 'Ligado', low: 'Baixo', medium: 'Médio', high: 'Alto', min: 'Mínimo', med: 'Médio', max: 'Máximo', user: 'Usuário', standard: 'Padrão', light: 'Leve', strong: 'Forte',
+      off: 'Desligado', on: 'Ligado', low: 'Baixo', medium: 'Médio', high: 'Alto', wide: 'Amplo', min: 'Mínimo', med: 'Médio', max: 'Máximo', user: 'Usuário', standard: 'Padrão', light: 'Leve', strong: 'Forte',
       slow: 'Lenta', fast: 'Rápida', 'very slow': 'Muito lenta', small: 'Pequeno', large: 'Grande', level1: 'Nível 1', level2: 'Nível 2', native: 'Nativo', dynamic: 'Dinâmico', detail: 'Detalhe', highlight: 'Brilho',
       topLeft: 'Acima, esq.', topRight: 'Acima, dir.', bottomLeft: 'Abaixo, esq.', bottomRight: 'Abaixo, dir.', stand: 'Base', wall_mount: 'Parede',
       tv_speaker: 'TV', external_optical: 'Óptica', headphone: 'Fones', tv_speaker_headphone: 'TV + fones'

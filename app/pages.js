@@ -5,9 +5,6 @@
   function s(category, key, more) { return Object.assign({ c: category, k: key }, more); }
   function p(key, more) { return s('picture', key, more); }
   function o(key, more) { return s('other', key, more); }
-  // Game Optimizer has its own contrast, black level, colour and sharpness; the usual ones do nothing there.
-  function game(ctx) { return /game/i.test(ctx.pictureMode || ''); }
-  function film(ctx) { return !game(ctx); }
   function audio(n) {
     return s('sound', 'inputAudioFormatHDMI' + n, { name: 'inputAudioFormat', when: function (ctx) { return new RegExp('^hdmi' + n + '(_|$)').test(ctx.input); } });   // "hdmi2_pc" when the TV sees a computer or console
   }
@@ -40,9 +37,7 @@
   root.PAGES = [
     { id: 'picture', perInput: true, rows: [
       p('pictureMode', { needs: ['pictureMode', 'pictureSettingModified'] }), p('backlight', { big: true }),
-      p('contrast', { when: film }), p('brightness', { when: film }), p('color', { when: film }), p('sharpness', { when: film }),
-      s('other', 'gameAdjustContrast', { name: 'contrast', when: game }), s('other', 'gameBlackLevel', { name: 'brightness', when: game }),
-      s('other', 'gameColorDepth', { name: 'color', when: game }), s('other', 'gameSharpness', { name: 'sharpness', when: game }),
+      p('contrast'), p('brightness'), p('color'), p('sharpness'),
       p('colorTemperature'), p('localDimming'), p('hdrDynamicToneMapping'), s('aspectRatio', 'arcPerApp', { app: true }),
       p('energySaving'), p('eyeComfortMode'), p('filmMakerMode')] },
     { id: 'sound', rows: [
@@ -54,10 +49,9 @@
       s('net', 'wifi')].concat([0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return { act: 'net', slot: i }; }), [{ act: 'otherNet' },
       s('net', 'fixed', { gap: true }), { act: 'ip' }, s('net', 'dns'), s('network', 'wolwowlOnOff'), { act: 'mac' }]) },
     { id: 'gaming', perInput: true, rows: [
-      o('gameOptimization'), o('inputOptimization'), o('instantGameResponse'), o('enableALLM'), o('gameGenre'), o('blackStabilizer'), o('whiteStabilizer'),
-      o('fpsCounter'), o('freesync')] },
+      o('gameOptimization'), o('inputOptimization'), o('gameGenre'), o('blackStabilizer'), o('whiteStabilizer'), o('freesync')] },
     { id: 'tone', perInput: true, rows: [
-      p('peakBrightness'), p('blackLevel'), p('dynamicContrast'), p('gamma'), p('gammaLevel'),
+      p('peakBrightness'), p('dynamicContrast'), p('gamma'),
       p('colorGamut'), p('tint'), p('dynamicColor'), p('skinColor'), p('grassColor'), p('skyColor')] },
     { id: 'motion', perInput: true, rows: [
       p('truMotionMode', { app: true }), p('truMotionJudder'), p('truMotionBlur'), p('motionPro'), p('realCinema'),
@@ -69,11 +63,11 @@
       p('colorManagementColorSystem', { gap: true }), cms('Saturation'), cms('Hue'), cms('Luminance'),
       { act: 'copyAll', gap: true }, { act: 'resetPicture' }] },
     { id: 'tv', rows: [
-      s('time', 'sleepTimer'), s('option', 'screenSaverTimer'),
+      s('time', 'sleepTimer'),
       o('simplinkEnable'), o('simplinkAutoPowerOn'), o('uhdDeepColor'), deepColor(1), deepColor(2), deepColor(3), deepColor(4), s('option', 'quickStartMode'), s('time', 'autoOff15Min'),
       s('option', 'standByLight'), o('lgLogoDisplay'), s('option', 'pointerSpeed'), s('option', 'pointerSize')] },
     { id: 'menu', rows: [s('menu', 'menuBrightness', { step: 5 }), s('menu', 'shrink'), s('menu', 'brightnessStep'), s('menu', 'language')] },
     { id: 'info', rows: [{ act: 'resolution' }, { act: 'hdmiPort' }, { act: 'format' }, { act: 'range' }, { act: 'variable' }, { act: 'model', gap: true }, { act: 'software' },
-      { act: 'restart', gap: true }, { launch: 'com.palm.app.settings', name: 'openLg' }] }
+      { act: 'restart', gap: true }, { act: 'openLg' }] }
   ];
 })(window);

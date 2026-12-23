@@ -88,21 +88,27 @@ for (const f of ['app/config.js', 'app/labels.js', 'app/pages.js', 'app/demo.js'
 box.Labels.use('en');
 assert.equal(box.Labels.name('backlight'), 'Backlight');
 assert.equal(box.Labels.name('localDimming'), 'Local dimming');
-assert.equal(box.Labels.name('blackLevel'), 'HDMI black level');
+assert.equal(box.Labels.value('freesync', 'wide'), 'Wide');
+assert.equal(box.MENU_CONFIG.recognise('XBOX Game Console'), 'xbox');
 
-const pictureKeys = box.PAGES.find((p) => p.id === 'picture').rows.map((r) => r.k);
+const pictureRows = box.PAGES.find((p) => p.id === 'picture').rows;
+const pictureKeys = pictureRows.map((r) => r.k);
 assert(pictureKeys.includes('localDimming'), 'Picture page must expose localDimming');
+assert(!pictureRows.find((r) => r.k === 'contrast').when, 'contrast must stay visible in Game Optimizer on webOS 6.5');
 const toneKeys = box.PAGES.find((p) => p.id === 'tone').rows.map((r) => r.k);
-assert(toneKeys.includes('blackLevel'), 'Tone page must expose blackLevel');
-assert(!toneKeys.includes('expressionEnhancer') && !toneKeys.includes('nearBlackDetail'), 'Tone page must not carry OLED/newer-SoC keys');
+assert(!toneKeys.includes('blackLevel') && !toneKeys.includes('gammaLevel'), 'Tone page excludes non-string/unsupported keys on webOS 6.5');
 const motionKeys = box.PAGES.find((p) => p.id === 'motion').rows.map((r) => r.k);
 assert(motionKeys.includes('motionPro') && !motionKeys.includes('motionProOLED'), 'Motion page uses NanoCell motionPro only');
 const gamingKeys = box.PAGES.find((p) => p.id === 'gaming').rows.map((r) => r.k);
-assert(gamingKeys.includes('instantGameResponse') && !gamingKeys.includes('qmsVrr'), 'Gaming page tuned for webOS 6.5');
+assert(gamingKeys.includes('freesync') && !gamingKeys.includes('fpsCounter') && !gamingKeys.includes('enableALLM'), 'Gaming page tuned to live 75NANO913PA keys');
 const tvKeys = box.PAGES.find((p) => p.id === 'tv').rows.map((r) => r.k);
-assert(!tvKeys.includes('screenShift') && !tvKeys.includes('logoLuminanceAdjust'), 'TV page has no OLED burn-in keys');
+assert(!tvKeys.includes('screenShift') && !tvKeys.includes('logoLuminanceAdjust') && !tvKeys.includes('screenSaverTimer'), 'TV page has no OLED/unsupported keys');
 const infoActs = box.PAGES.find((p) => p.id === 'info').rows.map((r) => r.act);
-assert(!infoActs.includes('cleanPixels') && !infoActs.includes('usage'), 'Info page has no OLED pixel clean or usage');
+assert(infoActs.includes('openLg') && !infoActs.includes('cleanPixels') && !infoActs.includes('usage'), 'Info page has openLg action and no OLED rows');
+
+// Verify Chromium 79 rounded focus border (no outline on .item)
+const cssSrc = fs.readFileSync(path.join(ROOT, 'app/style.css'), 'utf8');
+assert(!/\.item\{[^}]*outline:/.test(cssSrc), 'style.css must use border (not outline) on .item for Chromium 79 rounded corners');
 
 const sysInfo = await box.demoCall('com.webos.service.tv.systemproperty/getSystemInfo', {});
 assert.equal(sysInfo.modelName, '75NANO913PA');

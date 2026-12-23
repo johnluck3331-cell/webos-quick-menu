@@ -9,9 +9,17 @@
   // One question, one answer. partial: the field that makes an answer useful even when the TV marks it as failed.
   function call(uri, params, partial) {
     if (!Bridge) return root.demoCall(uri, params);
-    var line = new Bridge(), answer = new Promise(function (ok) {
-      line.onservicecallback = function (text) { ok(text); };
-      setTimeout(ok, 5000);
+    var line = new Bridge(), timer = 0, settled = false, answer = new Promise(function (ok) {
+      line.onservicecallback = function (text) {
+        if (settled) return;
+        settled = true; clearTimeout(timer); ok(text);
+      };
+      timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        if (line.cancel) try { line.cancel(); } catch (e) {}
+        ok();
+      }, 5000);
     }).then(function (text) {
       pending.delete(line);
       var r;
@@ -74,11 +82,17 @@
   // Calls that keep answering, such as a Bluetooth search. Returns the way to stop.
   function listen(uri, params, each) {
     if (!Bridge) return root.demoListen(uri, params, each);
-    var b = new Bridge();
+    var b = new Bridge(), stop = function () { if (pending.delete(b) && b.cancel) try { b.cancel(); } catch (e) {} };
     pending.add(b);
-    b.onservicecallback = function (m) { try { each(JSON.parse(m)); } catch (e) {} };
+    b.onservicecallback = function (m) {
+      try {
+        var r = JSON.parse(m);
+        if (r && r.returnValue === false && r.subscribed === false) { stop(); return; }
+        each(r);
+      } catch (e) {}
+    };
     b.call('luna://' + uri, JSON.stringify(params));
-    return function () { if (pending.delete(b) && b.cancel) b.cancel(); };
+    return stop;
   }
 
   var CM = 'com.webos.service.connectionmanager/', WIFI = 'com.webos.service.wifi/', BT = 'com.webos.service.btaudiosrc/';
@@ -122,7 +136,8 @@
     dns: function (list, ssid) { var p = { dns: list }; if (ssid) p.ssid = ssid; return call(CM + 'setdns', p); }
   };
   var bt = {
-    paired: function () { return call(BT + 'getPairedDevices').then(function (r) { return (r.devices || []).filter(function (d) { return d.display !== false; }); }); },
+    // On webOS 6.5 (75NANO913PA), paired bt_audio devices carry display:false — include audio devices explicitly.
+    paired: function () { return call(BT + 'getPairedDevices').then(function (r) { return (r.devices || []).filter(function (d) { return d.display !== false || /^bt_(audio|speaker|soundbar)$/i.test(d.type || ''); }); }); },
     search: function (each) { return listen(BT + 'startDiscovery', { subscribe: true }, function (r) { if (r.device && r.device.type === 'bt_audio') each(r.device); }); },
     connect: function (a) { return call(BT + 'connect', { address: a }); },
     disconnect: function (a) { return call(BT + 'disconnect', { address: a }); }
@@ -201,24 +216,29 @@
     inputs: function () {
       return call('com.webos.service.eim/getAllInputStatus').then(function (r) {
         return (r.devices || []).filter(function (d) { return /^HDMI/.test(d.id); }).map(function (d) {
-          return { id: d.id, port: d.port, appId: d.appId, label: d.label, signal: !!d.hdmiSignalExist };
+          return { id: d.id, port: d.port, appId: d.appId, label: d.label, signal: !!(d.hdmiSignalExist !== undefined ? d.hdmiSignalExist : d.hdmiPlugIn) };
         });
       });
     },
     foreground: function () { return call(APPS + 'getForegroundAppInfo').then(function (r) { return r.appId || ''; }); },
     launch: function (id) { return call(APPS + 'launch', { id: id }); },
+    openLgSettings: function () {
+      return call('org.webosbrew.hbchannel.service/exec', { command: 'sh /var/lib/webos-quick-menu/quick-menu.sh lg' }).catch(function () {
+        return call(APPS + 'launch', { id: 'com.palm.app.settings', params: { target: 'general' } });
+      });
+    },
     // Writes mine/memory.js, next to this page. Homebrew Channel does it: a page cannot write files.
     remember: function (text) {
       var dir = decodeURI(location.pathname).replace(/[^\/]*$/, 'mine');
       return call('org.webosbrew.hbchannel.service/exec', { command: "mkdir -p '" + dir + "' && cd '" + dir + "' && echo " + btoa(unescape(encodeURIComponent(text))) + ' | base64 -d > memory.new && mv memory.new memory.js' });
     },
     screenOff: function () {
-      return call('com.webos.service.tvpower/power/turnOffScreen').catch(function () {
-        return call('com.webos.service.tvpower/power2/turnOffScreen');
+      return call('com.webos.service.tvpower/power/turnOffScreen', { standbyMode: 'active' }).catch(function () {
+        return call('com.webos.service.tvpower/power2/turnOffScreen', { standbyMode: 'active' });
       });
     },
     launchParams: function () { try { return JSON.parse(sys.launchParams) || {}; } catch (e) { return {}; } },
-    show: function () { if (sys) { if (sys.activate) sys.activate(); else if (sys.stageReady) sys.stageReady(); } },
+    show: function () { if (sys) { if (sys.stageReady) sys.stageReady(); if (sys.activate) sys.activate(); } },
     hide: function () { if (sys) { if (sys.hide) sys.hide(); else if (sys.deactivate) sys.deactivate(); else if (sys.platformBack) sys.platformBack(); } },
     close: function () { if (sys && sys.platformBack) sys.platformBack(); else if (Bridge) root.close(); }
   };

@@ -33,9 +33,8 @@
   };
   ICON.gameGenre = ICON.gaming;
   ICON.localDimming = ICON.backlight;
-  ICON.blackLevel = ICON.blackStabilizer;
   ICON.motionPro = ICON.motion;
-  ICON.instantGameResponse = ICON.inputOptimization;
+  ICON.freesync = ICON.inputOptimization;
   // A picture mode can carry a logo (mine/tv.js), which then stands for the word it spells.
   function mark(k, v) { var f = k === 'pictureMode' && (fromTv.modeLogos || {})[v]; return f ? '<img class="mark" src="' + f + '" alt="">' : ''; }
   function valueName(k, v) { var s = Labels.value(k, v); return mark(k, v) ? s.replace(/^ISF /, '') : s; }
@@ -160,7 +159,8 @@
     variable: { show: function () { return live.video && live.video.connectedSource === 'HDMI' ? plain(vrr() ? (/sync/i.test(vrr()) ? vrr() : 'VRR') : Labels.value('', 'off')) : null; } },
     model: { show: function () { return seenTv ? plain((seenTv.system.modelName || '').split('.')[0]) : null; } },
     software: { show: function () { return seenTv ? plain([seenTv.system.firmwareVersion, seenTv.system.sdkVersion && 'webOS ' + seenTv.system.sdkVersion.replace(/\.0$/, '')].filter(Boolean).join(' · ')) : null; } },
-    restart: { show: function () { return ''; }, press: function (s, row) { ask(row, row.label(), Labels.help('restart'), Labels.name('restartNow'), function () { close(TV.restart); }); } }
+    restart: { show: function () { return ''; }, press: function (s, row) { ask(row, row.label(), Labels.help('restart'), Labels.name('restartNow'), function () { close(TV.restart); }); } },
+    openLg: { show: function () { return ''; }, press: function () { close(TV.openLgSettings); } }
   };
 
   /* ---- a row: one setting, drawn from what the TV says about it ---- */
@@ -209,7 +209,7 @@
       // Levels the TV numbers but does not list
       if (d && d.max === undefined && !d.values.length && spec.k === 'wbPoint')
         d.values = ((vals.picture || {})[/10pt$/.test(real().k) ? 'whiteBalanceRed10pt' : 'whiteBalanceRed'] || []).map(function (x, i) { return String(i); });
-      var v = row.value(), show = !!d && v !== undefined && (d.visible || spec.k === 'wbPoint') && (!spec.when || spec.when(ctx));
+      var v = row.value(), show = !!d && v !== undefined && typeof v !== 'object' && (d.visible || spec.k === 'wbPoint') && (!spec.when || spec.when(ctx));
       if (show && /^uhdDeepColorHDMI/.test(spec.k || '') && (desc.other || {}).uhdDeepColor && desc.other.uhdDeepColor.visible) show = false;
       row.el.hidden = !show;
       if (!show) return;
@@ -364,7 +364,7 @@
   quick(playing('picture', 'backlight', { name: 'light' }), 'backlight');
   quick(playing('other', 'gameGenre'), 'gameGenre');
   quick(playing('other', 'inputOptimization', { name: 'delay' }), 'inputOptimization');
-  quick(playing('other', 'fpsCounter', { name: 'fpsShown' }), 'fpsCounter');
+  quick(playing('other', 'freesync'), 'freesync');
   var inGame = quickRows.filter(function (r) { return r.spec.game; }).map(function (r) { return specId(r.spec); });
   var underGame = rule();   // only the longer list of the game view is split in two
   quick({ c: 'sound', k: 'soundMode', name: 'sound' }, 'sound');
@@ -901,7 +901,8 @@
       summary: function () {
         var l = link();
         if (!l) return Labels.name('offline');
-        return Labels.name(l.onInternet === 'yes' ? 'online' : 'noInternet') + ' · ' + (l === st.wired ? Labels.name('cable') : l.connectedFrequency > 4000 ? '5 GHz' : '2.4 GHz');
+        var band = l === st.wired ? Labels.name('cable') : (l.connectedFrequency > 4000 || Number(l.connectedChannel) > 14) ? '5 GHz' : '2.4 GHz';
+        return Labels.name(l.onInternet === 'yes' ? 'online' : 'noInternet') + ' · ' + band;
       },
       state: function () { return { wifi: st.wifi && { state: st.wifi.state }, wired: st.wired && { state: st.wired.state }, bars: st.bars, wifiOff: st.wifiOff }; },
       net: function (i) { return vals.net.wifi === 'on' ? nets[i] : null; },
@@ -1183,17 +1184,23 @@
   document.addEventListener('wheel', function (e) { if (opened) move(0, e.deltaY > 0 ? 1 : -1); });
 
   // The Settings button launches the app again while it is loaded: it opens or closes the menu.
-  document.addEventListener('webOSRelaunch', function (e) {
-    var p = (e && e.detail) || {};
+  function onRelaunch(e) {
+    var p = (e && e.detail) || (typeof e === 'string' ? (function () { try { return JSON.parse(e); } catch (x) { return {}; } })() : e) || {};
     if (p.preload) return;
     if (opened) close(); else open(p.view);
-  });
+  }
+  document.addEventListener('webOSRelaunch', onRelaunch);
+  window.Mojo = window.Mojo || {};
+  window.Mojo.relaunch = onRelaunch;
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && opened) {
       opened = ready = false; waiting = []; endLive(); clearInterval(ticking); clearTimeout(closing);
       document.body.classList.remove('open');
       if (leaving) { leaving(); arrive(); } else remember();
       rest();
+    } else if (!document.hidden && !opened) {
+      var p = TV.launchParams();
+      if (!p.preload) open(p.view);
     }
   });
 

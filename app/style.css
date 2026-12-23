@@ -1,6 +1,6 @@
 @font-face{font-family:Outfit;src:url(fonts/Outfit-Regular.ttf)}
 @font-face{font-family:Manrope;src:url(fonts/Manrope-Regular.ttf)}
-@font-face{font-family:Manrope;font-weight:650;src:url(fonts/Manrope-SemiBold.ttf)}
+@font-face{font-family:Manrope;font-weight:600;src:url(fonts/Manrope-SemiBold.ttf)}
 /* NanoCell FALD Slate palette (anti-blooming for 75NANO913PA IPS FALD). */
 :root{--panel:#0b0d12;--field:#151924;--fg:#eaecef;--dim:#8e95a2;--faint:#5e6673;--line:#2d3342;--track:#1e2330;--logo:1}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -30,9 +30,9 @@ svg{flex:none;display:block}
 
 #quick .area{overflow:visible}   /* the top bar reaches a little above it */
 
-/* Focus is the border and nothing else. */
-.item{border-radius:16px;outline:3px solid transparent;outline-offset:-3px}   /* not faded: every step of a fade would repaint the panel */
-.item.focus{outline-color:var(--fg)}
+/* Focus is the rounded border and nothing else (border follows border-radius in Chromium 79; outline does not). */
+.item{border-radius:16px;border:3px solid transparent}
+.item.focus{border-color:var(--fg)}
 
 #inputs{display:grid;grid-template-columns:1fr 1fr;grid-gap:8px}
 .input{position:relative;height:138px;display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -49,7 +49,7 @@ svg{flex:none;display:block}
 .foot{margin-top:auto}
 
 /* A row: its name, and its value changed in place */
-.row{display:flex;align-items:center;flex:none;height:64px;padding:0 24px;font-size:21px}
+.row{display:flex;align-items:center;flex:none;height:64px;padding:0 21px;font-size:21px}
 .row.off{opacity:.32}
 .row .icon{width:30px;height:30px;margin-right:20px}
 .row .name{flex:1;min-width:0;font-family:Outfit,sans-serif;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -111,8 +111,8 @@ svg{flex:none;display:block}
 
 /* What is on screen, in one line at the bottom */
 #line{flex:none;display:flex;align-items:center;justify-content:center;height:34px;margin:0 0 10px;white-space:nowrap}
-.size{margin-right:12px;font-size:20px;font-weight:650}
-.tag{display:flex;align-items:center;height:34px;padding:0 10px;margin-right:7px;border-radius:10px;border:1px solid rgba(168,164,158,.42);background:rgba(168,164,158,.12);color:#c4bfb8;font-size:19px;font-weight:650;opacity:var(--logo)}
+.size{margin-right:12px;font-size:20px;font-weight:600}
+.tag{display:flex;align-items:center;height:34px;padding:0 10px;margin-right:7px;border-radius:10px;border:1px solid rgba(168,164,158,.42);background:rgba(168,164,158,.12);color:#c4bfb8;font-size:19px;font-weight:600;opacity:var(--logo)}
 .tag:last-child{margin-right:0}
 .tag img{display:block;height:18px;margin-top:2px;width:auto}
 .vision{color:#b98cff;border-color:rgba(185,140,255,.42);background:rgba(185,140,255,.12)}
@@ -139,7 +139,7 @@ svg{flex:none;display:block}
 #help p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:28px}
 #help .hold{color:var(--faint)}
 
-.option{display:flex;align-items:center;height:68px;padding:0 24px;font-size:24px;color:var(--dim)}
+.option{display:flex;align-items:center;height:68px;padding:0 21px;font-size:24px;color:var(--dim)}
 .option.on,.option.focus{color:var(--fg)}
 .option .name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .option .icon{width:26px;height:26px;margin-right:16px;visibility:visible}

@@ -22,18 +22,18 @@ exports.tvNames = function (cb) {
     cb(names);
   });
 };
-// Written into the file that is there: the TV has that very file mounted over its own.
+// Written into the file that is there: the TV has that very file mounted over its own (PNG-only on webOS 6.5).
 exports.splash = function (id, preset) {
-  ['astc', 'png'].forEach(function (ext) {
-    fs.writeFileSync(path.join(SPLASH, 'HDMI-' + id.slice(-1) + '_splash.' + ext), fs.readFileSync(path.join(SPLASH, 'presets', (preset || 'plain') + '.' + ext)));
-  });
+  var src = path.join(SPLASH, 'presets', (preset || 'plain') + '.png');
+  if (!fs.existsSync(src)) src = path.join(SPLASH, 'presets', 'plain.png');
+  fs.writeFileSync(path.join(SPLASH, 'HDMI-' + id.slice(-1) + '_splash.png'), fs.readFileSync(src));
 };
 
 // At install: finds out what is connected, so nobody has to set anything up.
 if (require.main === module) exports.tvNames(function (names) {
-  var saved = exports.saved();
+  var saved = exports.saved(), makeSplash = process.argv.indexOf('--no-splash') < 0;
   exports.save(saved);
-  exports.IDS.forEach(function (id) {
+  if (makeSplash) exports.IDS.forEach(function (id) {
     var mine = saved[id] || {};
     exports.splash(id, mine.preset || (mine.logo ? '' : exports.config.recognise(names[id])));
   });

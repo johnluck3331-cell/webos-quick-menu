@@ -9,7 +9,12 @@
 #     home    the Glasshouse Home design        splash  black screen with a logo when changing inputs
 #     banner  hides LG's "HDMI 1" banner when changing inputs
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=/var/lib/webos-quick-menu; HOOK=/var/lib/webosbrew/init.d/94-quick-menu
-G=/var/lib/tvweb; LOG=$ROOT/state/log; LGMENU=/usr/palm/applications/com.webos.app.quicksettings
+G=/var/lib/tvweb; LOG=$ROOT/state/log
+if [ -d /usr/palm/applications/com.webos.app.quicksettings ]; then
+  LGMENU=/usr/palm/applications/com.webos.app.quicksettings; MENU_ID=com.webos.app.quicksettings
+else
+  LGMENU=/usr/palm/applications/com.palm.app.settings; MENU_ID=com.palm.app.settings
+fi
 say() { echo "$*"; [ -d $ROOT/state ] && echo "$(date '+%F %T') $*" >> $LOG; }
 want() { grep -qx "$1" $ROOT/state/parts 2>/dev/null; }
 glasshouse() {   # brings Glasshouse in line with the chosen parts
@@ -22,21 +27,27 @@ glasshouse() {   # brings Glasshouse in line with the chosen parts
 apply() {
   want menu && say "menu: $(sh $ROOT/quick-menu.sh on 2>&1)"
   want splash && say "$(sh $ROOT/tweaks/splash.sh on 2>&1)"
-  want banner && { say "banner: $(sh $ROOT/tweaks/banner.sh 2>&1)"; (setsid sh $ROOT/tweaks/banner.sh refresh </dev/null >/dev/null 2>&1 &); }
+  if want banner; then
+    B=$(sh $ROOT/tweaks/banner.sh 2>&1); RC=$?; say "banner: $B"
+    [ $RC -eq 0 ] && (setsid sh $ROOT/tweaks/banner.sh refresh </dev/null >/dev/null 2>&1 &)
+  fi
   glasshouse
 }
 [ "$(id -u)" = 0 ] || { echo "run this as root on the TV"; exit 1; }
 case "$1" in
   boot)   # from the start-up hook, in the background. First what an input needs before it starts
+    want menu && [ -f /usr/lib/qml/QuickSettings/QuickSettings.qml ] && [ -f $ROOT/tweaks/QuickSettings.qml ] && ! grep -q " /usr/lib/qml/QuickSettings/QuickSettings.qml " /proc/mounts && mount --bind $ROOT/tweaks/QuickSettings.qml /usr/lib/qml/QuickSettings/QuickSettings.qml >/dev/null 2>&1
     want splash && sh $ROOT/tweaks/splash.sh on >/dev/null 2>&1; want banner && sh $ROOT/tweaks/banner.sh >/dev/null 2>&1
     for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-      luna-send -w 3000 -n 1 luna://com.webos.applicationManager/getAppInfo '{"id":"com.webos.app.quicksettings"}' 2>/dev/null | grep -q '"returnValue": *true' && break; sleep 3
+      luna-send -w 3000 -n 1 luna://com.webos.applicationManager/getAppInfo "{\"id\":\"$MENU_ID\"}" 2>/dev/null | grep -q '"returnValue": *true' && break; sleep 3
     done
     apply; tail -n 200 $LOG > $LOG.new && mv $LOG.new $LOG
-    # A Glasshouse update brings its own files back. Looks once a minute, and lets the update finish first.
-    while sleep 60; [ -f $ROOT/state/parts ]; do
-      [ -f $G/lib/routes.js ] && [ "$(md5sum < $G/lib/routes.js)" != "$(cat $ROOT/state/seen 2>/dev/null)" ] && { sleep 20; glasshouse; }
-    done ;;
+    # Only stay resident watching Glasshouse if Glasshouse integration is active.
+    if [ -f $G/lib/routes.js ] && ! want alone; then
+      while sleep 60; [ -f $ROOT/state/parts ]; do
+        [ -f $G/lib/routes.js ] && [ "$(md5sum < $G/lib/routes.js)" != "$(cat $ROOT/state/seen 2>/dev/null)" ] && { sleep 20; glasshouse; }
+      done
+    fi ;;
   refresh) want home && glasshouse ;;   # after new logos
   page)
     HOW=$2; set -- "$2" $(cat $ROOT/state/page 2>/dev/null)   # what is asked, address, process
@@ -61,7 +72,7 @@ case "$1" in
     [ -n "$PARTS" ] || PARTS=menu
     [ -s "$HERE/app/index.html" ] && [ -s "$HERE/quick-menu.sh" ] || { echo "the project is incomplete, download it again"; exit 1; }
     case "$PARTS" in *home*) [ -f $G/lib/home.js ] || { echo "home needs Glasshouse, which is not installed"; exit 1; } ;; esac
-    [ -d $LGMENU ] || { echo "this TV has no quick settings app this menu could replace"; exit 1; }
+    [ -d $LGMENU ] || { echo "this TV has no settings app this menu could replace"; exit 1; }
     mkdir -p $ROOT/state $ROOT/splash
     if [ "$HERE" != $ROOT ]; then
       # Everything is copied before anything in use is touched. Your logos (app/mine) stay.
@@ -72,9 +83,16 @@ case "$1" in
       mv $ROOT/new/presets $ROOT/splash/presets && mv $ROOT/new/* $ROOT/ && rm -rf "${ROOT:?}/new" "${ROOT:?}/old"
       cp "$HERE/quick-menu.sh" "$HERE/install.sh" "$HERE/LICENSE" "$HERE/VERSION" $ROOT/
     fi
-    mkdir -p $ROOT/app/mine; chmod -R a+rX $ROOT/app $ROOT/splash
+    mkdir -p $ROOT/app/mine
+    for f in inputs.js tv.js memory.js; do [ -f $ROOT/app/mine/$f ] || : > $ROOT/app/mine/$f; done
+    chmod -R a+rX $ROOT/app $ROOT/splash
     echo $PARTS | tr ' ' '\n' > $ROOT/state/parts
-    if command -v node >/dev/null 2>&1; then node $ROOT/tools/tv-logos.js; node $ROOT/tools/inputs.js; else echo "no node on this TV: words instead of logos"; fi
+    if command -v node >/dev/null 2>&1; then
+      node $ROOT/tools/tv-logos.js
+      want splash && node $ROOT/tools/inputs.js || node $ROOT/tools/inputs.js --no-splash
+    else
+      echo "no node on this TV: words instead of logos"
+    fi
     want splash || sh $ROOT/tweaks/splash.sh off >/dev/null; want banner || sh $ROOT/tweaks/banner.sh off >/dev/null
     want menu || sh $ROOT/quick-menu.sh off >/dev/null
     printf '#!/bin/sh\n# webOS Quick Menu. Undo: sh %s/install.sh remove\n(setsid sh %s/install.sh boot </dev/null >/dev/null 2>&1 &)\n' $ROOT $ROOT > $HOOK; chmod 755 $HOOK

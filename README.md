@@ -2,13 +2,13 @@
 
 A fast, ultra-light replacement for the quick menu and settings of rooted LG webOS TVs, tuned specifically for the **LG 75NANO913PA** (`webOS 6.5.3-47`, α7 Gen4 4K, 75" IPS FALD NanoCell LCD, Chromium 79). Forked from [karamianek-cmd/webos-quick-menu](https://github.com/karamianek-cmd/webos-quick-menu).
 
-### 75NANO913PA (`webOS 6.5`) Optimizations
+### 75NANO913PA (`webOS 6.5.3` / `03.53.45`) Optimizations (Live-Verified)
 
-- **IPS FALD Anti-Blooming Palette (`#0b0d12` / `#151924`):** Engineered for 75" IPS Full-Array Local Dimming to avoid backlight haloing around text and focus borders; all OLED pure-black theme branching is removed.
-- **Pure NanoCell & webOS 6.5 Controls:** Exposes `Local dimming`, `HDMI black level`, `Motion Pro`, `Instant game response` (ALLM on HDMI 3 & 4), and per-port `HDMI Deep Color`, while stripping all OLED-specific and newer-SoC bloat (`oledepl` pixel cleaning, panel usage hours, screen shift, static logo dimming, OLED Motion, QMS-VRR, Expression Enhancer, Near Black Detail, Dark Room mode) so Luna settings queries are smaller and faster.
-- **HDMI 2.1 / 2.0 Port Info:** Shows active HDMI port capability on Info (`HDMI 3`: HDMI 2.1 · 4K 120Hz · eARC; `HDMI 4`: HDMI 2.1 · 4K 120Hz; `HDMI 1/2`: HDMI 2.0 · 4K 60Hz).
-- **α7 Gen4 & Chromium 79 Speed:** Removes `{ willReadFrequently: true }` software canvas penalties, removes early panel-info/usage polling on open, debounces background panel pre-reads during bar navigation, syncs overlay visibility cleanly with `visibilitychange`, and adds webOS 6.5 power/reboot/launcher fallbacks.
-- **webOS 6.5 Safe Packaging:** `.ipk` builder enforces LF line endings on shell scripts, POSIX BusyBox `dd` / `command -v` checks, and points updates to `johnluck3331-cell/webos-quick-menu`.
+- **Native webOS 6.5 Hook (`com.palm.app.settings` + `QuickSettings.qml`):** Replaces LG's slow Enact/React Settings overlay cleanly via bind-mount (with locale entrypoints `index.multi.html` and zero `blockSystemApp` dependency), redirects the Magic Remote Settings button via a lightweight `QuickSettings.qml` shim, and keeps stock LG Settings accessible anytime under *Info → Open LG settings* (auto-restoring Quick Menu when closed).
+- **IPS FALD Anti-Blooming Palette (`#0b0d12` / `#151924`) & Chromium 79 Focus Rings:** Tuned for the 75" IPS Full-Array Local Dimming panel, using rounded `border` focus rings (`border-radius: 16px`) instead of Chromium 94+ `outline`.
+- **Zero OLED / Dead-Key Bloat:** Stripped all OLED controls (`oledepl`, `panelUsageTime`, `screenShift`, `logoLuminanceAdjust`, `motionProOLED`) and dead newer-SoC keys (`gameAdjust*`, `enableALLM`, `fpsCounter`, `qmsVrr`, `screenSaverTimer`, `gammaLevel`, object `blackLevel`) so every Luna settings batch is small, fast, and works identically in Film and Game Optimizer modes.
+- **webOS 6.5 Hardware & Service Fixes:** Uses `hdmiPlugIn` for active HDMI signal dots, detects 5 GHz Wi-Fi via `connectedChannel > 14`, exposes paired Bluetooth audio devices (`bt_audio` with `display:false`), sends `{"standbyMode":"active"}` to `turnOffScreen`, fixes `PalmServiceBridge` timeout handle leaks, adds Xbox auto-recognition, and ships PNG-only HDMI splashes + `SimpleBanner.qml` hiding (`5a883baf9a1e9573a1bcffdc66112f4c`).
+- **Tiny Flash Footprint:** Drops 2.6 MB of unused webOS 11 `.astc` splashes and `demo.js` from the TV package (`~300 KB` `.ipk`) and exits the boot hook immediately when Glasshouse integration is unused.
 
 ![The menu on an Apple TV, the full panel, a change to a PlayStation 5 with its gaming view, and Glasshouse Home](docs/tour.gif)
 
@@ -173,7 +173,7 @@ You need a rooted TV with [Homebrew Channel](https://github.com/webosbrew/webos-
 ### With the remote, no SSH
 
 1. On the TV, open **Homebrew Channel**, go to its settings (the gear) and choose **Add repository**.
-2. Type this address: `https://johnluck3331-cell.github.io/webos-quick-menu/tv.json` (or install `dist/io.github.johnluck3331.quickmenu_1.2.1_all.ipk` directly via webOS Dev Manager)
+2. Type this address: `https://johnluck3331-cell.github.io/webos-quick-menu/tv.json` (or install `dist/io.github.johnluck3331.quickmenu_2.0.0_all.ipk` directly via webOS Dev Manager)
 3. Go back to the list, open **Quick Menu** and install it.
 4. Open the new **Quick Menu** app and choose:
    - **Install without Glasshouse:** the menu, the black screens and no input banner. Glasshouse is not needed, and not touched if you have it.

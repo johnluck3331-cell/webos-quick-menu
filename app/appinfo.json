@@ -1,6 +1,6 @@
 {
-  "id": "com.webos.app.quicksettings",
-  "version": "1.2.1",
+  "id": "com.palm.app.settings",
+  "version": "2.0.0",
   "vendor": "quick-menu-nano913pa",
   "type": "web",
   "main": "index.html",
@@ -17,5 +17,6 @@
   "spinnerOnLaunch": false,
   "disableBackHistoryAPI": true,
   "resolution": "1920x1080",
-  "trustLevel": "trusted"
+  "trustLevel": "trusted",
+  "requiredPermissions": ["all"]
 }
