@@ -145,8 +145,15 @@ if (fs.existsSync(ipkPath)) {
   assert(pkg.manifest.sourceUrl.includes('johnluck3331-cell/webos-quick-menu'));
 }
 
-// 5. Verify no { willReadFrequently: true } in TV menu.js
+// Verify English-only + no custom font bloat + no willReadFrequently
+const labelsSrc = fs.readFileSync(path.join(ROOT, 'app/labels.js'), 'utf8');
+assert.equal(/\bvar PT\b/.test(labelsSrc), false, 'labels.js must be English-only');
+const tvAppSrc = fs.readFileSync(path.join(ROOT, 'tv-app/app.js'), 'utf8');
+assert.equal(/\bvar PT\b/.test(tvAppSrc), false, 'tv-app/app.js must be English-only');
+assert.equal(cssSrc.includes('@font-face'), false, 'style.css should use native LG Smart UI font (no @font-face)');
 const menuSrc = fs.readFileSync(path.join(ROOT, 'app/menu.js'), 'utf8');
 assert.equal(menuSrc.includes('willReadFrequently'), false, 'menu.js should not force CPU canvas backing');
+assert.equal(menuSrc.includes('logosReady'), false, 'menu.js must not block open() on canvas logosReady()');
+assert.equal(fs.existsSync(path.join(ROOT, 'app/fonts')), false, 'app/fonts/ should be removed to keep package ultra-light');
 
 console.log('nano-check PASSED: Chromium 79, 75NANO913PA config, LF scripts, and packaging verified.');

@@ -213,6 +213,11 @@
     });
   }
 
+  function cancelAll() {
+    pending.forEach(function (b) { if (b && b.cancel) try { b.cancel(); } catch (e) {} });
+    pending.clear();
+  }
+
   root.TV = {
     net: net, bt: bt, btQuick: btQuick, about: about, live: live, watch: watch, clock: clock, resetPicture: resetPicture,
     restart: function () {
@@ -237,9 +242,6 @@
     openLgSettings: function () {
       return call(APPS + 'launch', { id: 'com.palm.app.settings', params: { target: 'general' } });
     },
-    preloadNext: function () {
-      return call('org.webosbrew.hbchannel.service/exec', { command: 'sh /var/lib/webos-quick-menu/quick-menu.sh preload' });
-    },
     // Writes mine/memory.js, next to this page. Homebrew Channel does it: a page cannot write files.
     remember: function (text) {
       var dir = decodeURI(location.pathname).replace(/[^\/]*$/, 'mine');
@@ -253,6 +255,10 @@
     launchParams: function () { try { return JSON.parse(sys.launchParams) || {}; } catch (e) { return {}; } },
     show: function () { if (sys) { if (sys.stageReady) sys.stageReady(); if (sys.activate) sys.activate(); } },
     hide: function () { if (sys && sys.hide) sys.hide(); else if (Bridge) root.close(); },
-    close: function () { if (Bridge) root.close(); }
+    close: function () {
+      cancelAll();
+      if (sys && sys.deactivate) try { sys.deactivate(); } catch (e) {}
+      if (Bridge) root.close();
+    }
   };
 })(window);

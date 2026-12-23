@@ -66,7 +66,7 @@
       s('time', 'sleepTimer'),
       o('simplinkEnable'), o('simplinkAutoPowerOn'), o('uhdDeepColor'), deepColor(1), deepColor(2), deepColor(3), deepColor(4), s('option', 'quickStartMode'), s('time', 'autoOff15Min'),
       s('option', 'standByLight'), o('lgLogoDisplay'), s('option', 'pointerSpeed'), s('option', 'pointerSize')] },
-    { id: 'menu', rows: [s('menu', 'menuBrightness', { step: 5 }), s('menu', 'shrink'), s('menu', 'brightnessStep'), s('menu', 'language')] },
+    { id: 'menu', rows: [s('menu', 'menuBrightness', { step: 5 }), s('menu', 'shrink'), s('menu', 'brightnessStep')] },
     { id: 'info', rows: [{ act: 'resolution' }, { act: 'hdmiPort' }, { act: 'format' }, { act: 'range' }, { act: 'variable' }, { act: 'model', gap: true }, { act: 'software' },
       { act: 'restart', gap: true }, { act: 'openLg' }] }
   ];

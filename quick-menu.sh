@@ -20,7 +20,6 @@ unmount_legacy() {
   while grep -q " $LEGACY_QML " /proc/mounts; do umount "$LEGACY_QML" 2>/dev/null || break; done
 }
 stop() { luna $SAM/closeByAppId "{\"id\":\"$ID\"}" >/dev/null; }
-load() { luna $SAM/launch "{\"id\":\"$ID\",\"params\":{\"preload\":\"full\"},\"preload\":\"full\"}" >/dev/null; }
 prep() {
   mkdir -p "$APP/mine"
   for f in inputs.js tv.js memory.js; do [ -f "$APP/mine/$f" ] || : > "$APP/mine/$f"; done
@@ -41,14 +40,6 @@ case "$1" in
     mounted || exit 0
     prep
     stop ;;
-  preload)  # re-preload hidden after window.close(), so next press is instant
-    mounted || exit 0
-    (setsid sh -c '
-      sleep 1
-      luna-send -w 2000 -n 1 luna://com.webos.applicationManager/running "{}" </dev/null 2>/dev/null | grep -q "\"id\":\"'"$ID"'\"" && exit 0
-      luna-send -w 4000 -n 1 luna://com.webos.applicationManager/launch "{\"id\":\"'"$ID"'\",\"params\":{\"preload\":\"full\"},\"preload\":\"full\"}" </dev/null >/dev/null 2>&1
-    ' </dev/null >/dev/null 2>&1 &)
-    echo "preload" ;;
   off)
     stop
     node "$REG" keyfilter-off >/dev/null 2>&1 || true
@@ -64,5 +55,5 @@ case "$1" in
   status)
     KF=$(node "$REG" status 2>/dev/null)
     mounted && echo "on ($ID, $KF)" || echo "off ($ID, $KF)" ;;
-  *) echo "usage: $0 on|off|reload|preload|status|remove"; exit 1 ;;
+  *) echo "usage: $0 on|off|reload|status|remove"; exit 1 ;;
 esac

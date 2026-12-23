@@ -1,5 +1,5 @@
 (function () {
-  var cfg = window.MENU_CONFIG, fromTv = window.MENU_TV || {}, HOME = 'com.webos.app.home', SLIDE = 120, SLIDE_OUT = 100, HOLD = 600, MAX_PINS = 3;
+  var cfg = window.MENU_CONFIG, fromTv = window.MENU_TV || {}, HOME = 'com.webos.app.home', SLIDE_OUT = 50, HOLD = 500, MAX_PINS = 3;
   var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 461, ESC: 27 };
   var $ = function (q) { return document.querySelector(q); };
 
@@ -56,7 +56,7 @@
   /* ---- what is known about the TV: vals and desc by category and key ---- */
   var vals = {}, desc = {}, ctx = { input: '', signal: '', pictureMode: '', app: '' }, inputs = [], cards = {};
   // Settings that are not in the TV's settings service: this menu's own, and the network.
-  var local = { menu: function (k, v) { saveOwn(); if (btSpec(k)) applyBtQuick(k, v === 'on'); }, net: function (k, v) { Net.write(k, v); } };
+  var local = { menu: function (k, v) { if (btSpec(k)) { keep('quickMenu', own); applyBtQuick(k, v === 'on'); } else saveOwn(); }, net: function (k, v) { Net.write(k, v); } };
   // Nothing is changed from a remembered value: every key has to be read since the menu opened, because the
   // input, or another remote, may have changed it. known: key -> the opening it was last read in.
   var known = {}, session = 0;
@@ -109,32 +109,30 @@
   function choice(values) { return { visible: true, active: true, values: values }; }
   function put(into, category, from) { into[category] = Object.assign(into[category] || {}, from); }
 
-  /* What the menu remembers. The page's storage is the quick copy; the TV empties it at every restart, so a file has it too. */
+  /* What the menu remembers. localStorage is the instant store; mine/memory.js is written only when user menu preferences change. */
   function recollect(key) { try { return JSON.parse(localStorage[key]); } catch (e) { return (window.MENU_MEMORY || {})[key] || {}; } }
   function keep(key, value) { try { localStorage[key] = JSON.stringify(value); } catch (e) {} }
-  var filed = '', filedAt = 0;
-  function file() {   // after closing: when a setting or an input is new, otherwise now and then
-    var what = JSON.stringify([own, Object.keys(seen.by), seen.last]);
-    if (what === filed && Date.now() - filedAt < 600000) return;
-    filed = what; filedAt = Date.now();
+  var ownDirty = false;
+  function file() {
+    if (!ownDirty) return;
+    ownDirty = false;
     TV.remember('window.MENU_MEMORY = ' + JSON.stringify({ quickMenu: own, quickMenuSeen: seen }) + ';\n').catch(function () {});
   }
 
   /* This menu's own settings go through the same rows as the TV's. */
-  var own = { menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', lgSound: 'off', haylou: 'off', pins: [] };
+  var own = { menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), shrink: 'off', lgSound: 'off', haylou: 'off', pins: [] };
   Object.assign(own, recollect('quickMenu'));
   if (own.lgSound !== 'on') own.lgSound = 'off';
   if (own.haylou !== 'on') own.haylou = 'off';
   vals.menu = own;
-  desc.menu = { menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']), lgSound: choice(['off', 'on']), haylou: choice(['off', 'on']) };
+  desc.menu = { menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), shrink: choice(['on', 'off']), lgSound: choice(['off', 'on']), haylou: choice(['off', 'on']) };
   function applyOwn() {
     var k = own.menuBrightness / 100, root = document.documentElement.style;
     function grey(r, g, b) { return 'rgb(' + [r, g, b].map(function (x) { return Math.round(x * k); }).join(',') + ')'; }
     root.setProperty('--fg', grey(234, 236, 239)); root.setProperty('--dim', grey(142, 149, 162));
     root.setProperty('--faint', grey(94, 102, 115)); root.setProperty('--line', grey(45, 51, 66)); root.setProperty('--logo', k);
-    Labels.use(own.language);
   }
-  function saveOwn() { keep('quickMenu', own); applyOwn(); }
+  function saveOwn() { ownDirty = true; keep('quickMenu', own); applyOwn(); }
 
   /* ---- rows that are not a setting: what each shows (null hides it) and what OK does ---- */
   function plain(s) { var e = el(''); e.textContent = s; return e.innerHTML ? '<span class="value">' + e.innerHTML + '</span>' : null; }
@@ -288,6 +286,13 @@
       var step = spec.k === 'backlight' ? Number(own.brightnessStep) : spec.step || (run >= 6 && d.max - d.min > 40 ? 5 : 1);
       row.write(Math.max(d.min, Math.min(d.max, Number(row.value()) + by * step)));
     }
+    row.isSwitch = function () { return kind === 'switch'; };
+    row.setSwitch = function (wantOn) {
+      whenKnown(row, function () {
+        var next = d.values.filter(function (x) { return isOn(x) === wantOn; })[0];
+        if (next !== undefined) row.write(next);
+      });
+    };
     row.toggle = function () {
       var v = row.value();
       row.write(d.values.filter(function (x) { return isOn(x) !== isOn(v); })[0]);
@@ -438,41 +443,25 @@
     var game = gaming(), read = !!(game && vrr() && !blind), extra = pinRows.filter(function (r) { return !r.el.hidden; }).length;
     var compact = read || (game && extra > 0), view = [game, read, compact, blind].join();
     // Another view while the menu is open comes up softly instead of jumping. Only opacity moves: one layer, no redrawing.
-    if (view !== drawn && drawn && ready && main.animate) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    if (view !== drawn && drawn && ready && main.animate) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
     drawn = view;
     main.classList.toggle('game', game);
     main.classList.toggle('compact', compact);
     main.classList.toggle('tight', extra > (read ? 0 : 1));
-    paintLogos();
     hero.hidden = underHero.hidden = !read;
     underGame.hidden = !game;
     if (read) { text(hero.children[0].firstChild, String(live.fps || '–')); text(hero.children[1].firstChild, String(hz() || '–')); }
     drawLine(!read);
   }
 
-  // The TV throws away unpacked pictures while the menu is hidden, and unpacking them again on every opening is slow:
-  // a canvas keeps its pixels. They are also dimmed in there: opacity on an element costs a drawing pass of its own.
+  // Plain <img> logos: browser caches decoded bitmaps without blocking startup on <canvas> repaints.
   function drawLogo(box, src, h) {
-    var img = new Image(), c = document.createElement('canvas');
-    c.style.height = h + 'px';
-    c.paint = function (alpha) {
-      if (!c.ready || c.alpha === alpha) return;   // the size is known before the picture is: painted then, it stays empty
-      c.alpha = alpha;
-      c.height = h * 2; c.width = Math.round(h * 2 * img.naturalWidth / img.naturalHeight);   // this also clears it
-      var g = c.getContext('2d');
-      g.globalAlpha = alpha; g.drawImage(img, 0, 0, c.width, c.height);
-    };
-    img.onload = function () { c.ready = true; paintLogos(); };
-    img.onerror = function () { if (c.parentNode === box) box.innerHTML = ICON.hdmi; };
-    box.appendChild(c);
+    var img = document.createElement('img');
+    img.alt = '';
+    img.style.maxHeight = h + 'px';
+    img.onerror = function () { if (img.parentNode === box) box.innerHTML = ICON.hdmi; };
     img.src = src;
-  }
-  function paintLogos() {
-    var full = own.menuBrightness / 100, small = main.classList.contains('compact');
-    Object.keys(cards).forEach(function (id) {
-      var c = cards[id].firstChild.firstChild;
-      if (c && c.paint) c.paint(small && !cards[id].classList.contains('current') ? full / 2 : full);
-    });
+    box.appendChild(img);
   }
   // Name and logo of an input: chosen on the logo page, else written in config.js, else recognised by what the TV calls it.
   function look(d) {
@@ -503,7 +492,6 @@
       e.classList.toggle('signal', d.signal);
       e.classList.toggle('current', d.appId === ctx.app);
     });
-    paintLogos();
   }
   function inputName() {
     var m = /^hdmi(\d)/.exec(ctx.input);
@@ -512,21 +500,26 @@
     return look(d || { id: id }).name || (d && d.label) || 'HDMI ' + m[1];
   }
 
-  /* ---- the full panel: tabs on the left, one flat page each ---- */
-  var full = $('#full'), rail = $('#rail'), fullArea = $('#full .area'), help = $('#help'), tabs = [], pages = [], current = 0, zone = 'page';
-  PAGES.forEach(function (p, i) {
-    var tab = el('item tab', ICON[p.id]);
-    tab.index = i;
-    tab.press = function () { showPage(i); enterPage(); };
-    rail.appendChild(tab); tabs.push(tab);
-    var v = el('view', '<div class="head"><span></span><span class="where"></span></div><div class="clip"><div class="scroll"></div></div>');
-    v.hidden = true;
-    var rows = p.rows.map(function (s) { var r = makeRow(s); v.querySelector('.scroll').appendChild(r.el); return r; });
-    fullArea.appendChild(v);
-    pages.push({ def: p, view: v, rows: rows, at: null });
-  });
+  /* ---- the full panel: lazy-built only when opened so Quick Menu startup stays minimal ---- */
+  var full = $('#full'), rail = $('#rail'), fullArea = $('#full .area'), help = $('#help'), tabs = [], pages = [], current = 0, zone = 'rail', fullBuilt = false;
+  function ensureFull() {
+    if (fullBuilt) return;
+    fullBuilt = true;
+    PAGES.forEach(function (p, i) {
+      var tab = el('item tab', ICON[p.id]);
+      tab.index = i;
+      tab.press = function () { showPage(i); enterPage(); };
+      rail.appendChild(tab); tabs.push(tab);
+      var v = el('view', '<div class="head"><span></span><span class="where"></span></div><div class="clip"><div class="scroll"></div></div>');
+      v.hidden = true;
+      var rows = p.rows.map(function (s) { var r = makeRow(s); v.querySelector('.scroll').appendChild(r.el); return r; });
+      fullArea.appendChild(v);
+      pages.push({ def: p, view: v, rows: rows, at: null });
+    });
+  }
   var pageTimer = 0;
   function showPage(i) {
+    ensureFull();
     pages[current].view.hidden = true; tabs[current].classList.remove('current');
     current = i;
     pages[i].rows.forEach(function (r) { r.update(); });
@@ -537,11 +530,12 @@
     pageTimer = setTimeout(function () {
       if (!opened || mode !== 'full' || current !== i) return;
       var id = PAGES[i].id;
-      if (id === 'network') Net.read(); else if (id === 'info') readAbout(); else if (id === 'sound') readPaired();
+      if (id === 'network') Net.read(); else if (id === 'info') { readAbout(); if (!stopLive) startLive(); } else if (id === 'sound') readPaired();
       read(pages[i].rows).then(updateAll);
-    }, 250);
+    }, 150);
   }
   function drawHead() {
+    if (!pages.length) return;
     var p = pages[current], h = p.view.firstChild;
     text(h.firstChild, Labels.name(p.def.id));
     text(h.lastChild, p.def.id === 'network' ? Net.summary() : p.def.perInput ? inputName() + (ctx.signal ? ' · ' + ctx.signal : '') : '');
@@ -554,17 +548,18 @@
   }
   var direct = false;   // opened on the full panel from outside, as from a home screen: Back leaves instead of showing the quick menu
   function openFull(page, quiet) {
+    ensureFull();
     if (page >= 0) { pages[current].view.hidden = true; tabs[current].classList.remove('current'); current = page; }
     full.hidden = false;
     $('#quick').classList.add('away'); full.classList.remove('away');
-    mode = 'full'; zone = 'page';
+    mode = 'full'; zone = 'rail';
     showPage(current);
-    setFocus(tabs[current]); zone = 'rail';
-    if (!quiet) readFull();
+    setFocus(tabs[current]);
+    if (!quiet) readFull(page >= 0);
     moved = false;
-    if (pages[current].rows.some(function (r) { return r.usable(); })) enterPage();
+    if (page >= 0 && pages[current].rows.some(function (r) { return r.usable(); })) enterPage();
   }
-  function readFull() { readAll().then(function () { if (mode === 'full' && zone === 'rail' && focus === tabs[current] && !moved) enterPage(); }); }
+  function readFull(autoEnter) { readAll().then(function () { if (autoEnter && mode === 'full' && zone === 'rail' && focus === tabs[current] && !moved) enterPage(); }); }
   function closeFull() {
     if (mode !== 'full') return;
     grow();
@@ -579,10 +574,10 @@
     pinRows.forEach(function (r) { main.removeChild(r.el); quickRows.splice(quickRows.indexOf(r), 1); });
     pinRows = [];
     own.pins.forEach(function (id) {
-      pages.forEach(function (p) {
-        p.rows.forEach(function (r) {
-          if (specId(r.spec) !== id || pinRows.some(function (x) { return x.id === id; })) return;
-          var n = makeRow(Object.assign({}, r.spec, { quick: true, pinned: true, big: false, when: pinWhen(r.spec) }), ICON[r.spec.k] ? r.spec.k : p.def.id);
+      PAGES.forEach(function (p) {
+        p.rows.forEach(function (spec) {
+          if (specId(spec) !== id || pinRows.some(function (x) { return x.id === id; })) return;
+          var n = makeRow(Object.assign({}, spec, { quick: true, pinned: true, big: false, when: pinWhen(spec) }), ICON[spec.k] ? spec.k : p.id);
           n.id = id;
           main.insertBefore(n.el, foot);
           pinRows.push(n); quickRows.push(n);
@@ -621,7 +616,6 @@
     text(help.firstChild, list && list.note !== undefined ? list.note : r ? r.help() : '');
     text(help.lastChild, r && !list && canPin(r.spec) ? Labels.hold(own.pins.indexOf(id) >= 0) : '');
   }
-  var preloadTimer = 0;
   function setFocus(e) {
     if (!e || e === focus) return;
     if (focus) { focus.classList.remove('focus'); if (focus.input) focus.input.blur(); }
@@ -630,11 +624,6 @@
     if (e.input) e.input.focus();   // brings up the TV's keyboard
     e.classList.add('focus');
     if (mode === 'full' && !list && e.row) pages[current].at = e.row;
-    if (e.parentNode === bar && opened) {
-      full.hidden = false;
-      clearTimeout(preloadTimer);
-      preloadTimer = setTimeout(function () { if (opened && focus && focus.parentNode === bar) readAll(); }, 90);
-    }   // so the full panel is ready without hitching rapid bar D-pad passes
     var s = e.parentNode;
     if (s.classList.contains('scroll')) {
       var h = s.parentNode.clientHeight, y = s.y || 0, top = e.offsetTop - (e.offsetParent === s ? 0 : s.offsetTop), bottom = top + e.offsetHeight;
@@ -657,6 +646,7 @@
       if (list) { if (dx < 0) closeList(); return; }
       if (mode === 'full' && zone === 'rail') { if (dx > 0) enterPage(); return; }
       if (focus.row && focus.row.nudge && focus.row.steps()) return focus.row.nudge(dx);
+      if (mode === 'quick' && focus.row && focus.row.isSwitch && focus.row.isSwitch()) return focus.row.setSwitch(dx > 0);
       if (mode === 'full') { if (dx < 0) toRail(); return; }
       if (r >= 0 && g[r][c + dx]) { column = c + dx; setFocus(g[r][column]); }
       return;
@@ -779,6 +769,7 @@
   }
   var reading = null, allRead = -1, readAt = 0;
   function readAll() {
+    ensureFull();
     // Coming from the gear it was read a moment ago: not twice, the slide to the full panel stays smooth.
     if (!reading && allRead === session && Date.now() - readAt < 5000) return Promise.resolve();
     var mine = session;
@@ -811,7 +802,7 @@
     var steps = first.map(function (f) { return function () {
       heard.push(f());
       return heard.length === first.length ? Promise.all(heard).then(function () { arrived(mine); }) : null;
-    }; }).concat([function () { startLive(); },
+    }; }).concat([function () { if (/^com\.webos\.app\.hdmi/.test(ctx.app)) startLive(); },
       function () { return of('sound').then(updateAll); }, function () { return of('time').then(updateAll); },
       readPaired, Net.status,
       function () { return TV.clock().then(function (r) { region = r; drawClock(); }).catch(function () {}); }
@@ -822,7 +813,7 @@
         if (!still(mine)) return ok();
         if (!steps.length) return Promise.all(all).then(ok);
         all.push(steps.shift()());
-        setTimeout(next, 16);
+        setTimeout(next, 8);
       })();
     });
   }
@@ -1020,8 +1011,8 @@
   // it goes away by itself just before, and stays ready.
   var IDLE = 108000;
   function start() {
-    var first = grid.querySelector('.current') || (brightness.usable() && brightness.el);
-    return first || (usable(quickRows)[0] || { el: gear }).el;
+    // Start directly on Backlight (or first usable quick control) for 1-press D-pad control; press Up for HDMI inputs.
+    return (brightness.usable() && brightness.el) || (usable(quickRows)[0] || { el: gear }).el;
   }
   function tick() { drawClock(); if (Date.now() - active > IDLE) close(); }
   ['keydown', 'mousemove', 'mousedown', 'wheel', 'input'].forEach(function (n) { document.addEventListener(n, function () { active = Date.now(); }, true); });
@@ -1103,9 +1094,8 @@
   function open(view) {
     var mine = ++session;
     clearTimeout(closing);
-    if (leaving) { TV.hide(); leaving(); arrive(); }   // reopened before the slide ended: the chosen input still has to come up
+    if (leaving) { leaving(); arrive(); }
     opened = true; openedAt = Date.now(); moved = ready = false; letGo();
-    // What the TV decided while the menu was hidden is there from the first picture.
     if (unsure && calm()) { var was = ctx.pictureMode; trust(); if (was !== ctx.pictureMode) updateAll(); }
     else if (unsure) { clearTimeout(calmTimer); calmTimer = setTimeout(decided, 100); }
     active = Date.now();
@@ -1113,53 +1103,33 @@
     if (!tidy) rest();
     tidy = false;
     direct = view === 'full';
-    if (direct) { opener = gear; openFull(undefined, true); }   // read once the panel stands still
+    if (direct) { opener = gear; openFull(undefined, true); }
     drawClock();
     clearInterval(ticking); ticking = setInterval(tick, 4000);
-    // Nothing is waited for: the panel is laid out already, with what this input looked like last.
-    if (loaded && !blind) come();
-    else Promise.all([Promise.race([logosReady(), wait(200)]), blind && Promise.race([readInput().then(function () { return learn(mine); }), wait(400)])])
-      .then(function () { loaded = true; requestAnimationFrame(come); });
-    function come() {
+    // Show on the very first frame (zero 200ms logo wait / 600ms settled delay), then refresh live values immediately.
+    document.body.classList.add('open');
+    requestAnimationFrame(function () {
       if (!still(mine)) return;
-      document.body.classList.add('open');
-      settled(function () {
-        if (direct && still(mine)) readFull();
-        refresh(mine).then(function () { if (still(mine) && mode === 'quick' && !list && !moved) setFocus(start()); });
-      });
-    }
+      if (direct) readFull(false);
+      refresh(mine).then(function () { if (still(mine) && mode === 'quick' && !list && !moved) setFocus(start()); });
+    });
   }
-  // When the panel has really arrived. The clock alone does not tell: after a while in the background the TV needs
-  // longer for the first picture, and anything asked of it in the meantime would make that wait longer still.
-  function settled(then) {
-    var stage = $('#stage'), done = false, t = setTimeout(end, 600);
-    function end(e) {
-      if (done || (e && e.target !== stage)) return;
-      done = true; clearTimeout(t); stage.removeEventListener('animationend', end);
-      requestAnimationFrame(function () { requestAnimationFrame(then); });
-    }
-    stage.addEventListener('animationend', end);
-  }
-  var loaded = false;
-  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
-  function logosReady() {   // only when the page has just been loaded
-    var c = [].slice.call(grid.querySelectorAll('canvas'));
-    return c.every(function (x) { return x.ready || !x.parentNode; }) ? Promise.resolve() : wait(15).then(logosReady);
-  }
-  // The page is frozen as soon as it is hidden, so what has to be done on the way out is done before that.
   function close(action, delay) {
     if (!opened) return;
     opened = ready = false; waiting = [];
     endLive(); clearInterval(ticking);
     document.body.classList.remove('open');
-    closing = setTimeout(function () {
-      // Hidden first, then the input changes, in this order: the TV throws away a menu that is still up when another
-      // input comes, and the next opening would have to load it from nothing.
-      if (cfg.residency !== 'close') TV.hide();
-      if (action) action().catch(function () {});
-      arrive(); rest(); keep('quickMenuSeen', seen); file();
-      if (cfg.residency === 'close') setTimeout(function () { TV.close(); }, 60);
-    }, delay || SLIDE_OUT + 20);
+    arrive(); keep('quickMenuSeen', seen); file();
+    if (action) {
+      action().catch(function () {});
+      closing = setTimeout(function () {
+        if (cfg.residency === 'close') TV.close(); else { TV.hide(); rest(); }
+      }, delay || 80);
+    } else {
+      closing = setTimeout(function () {
+        if (cfg.residency === 'close') TV.close(); else { TV.hide(); rest(); }
+      }, delay || SLIDE_OUT);
+    }
   }
   function leaveTo(appId) {
     if (appId === ctx.app) return close();
@@ -1169,7 +1139,7 @@
   }
 
   /* ---- remote and pointer ---- */
-  var held = 0;   // a timer while OK is down, -1 once it was held long enough
+  var held = 0, keyNav = false, lastPx = -1, lastPy = -1, keyPx = -1, keyPy = -1;
   function canHold(row) { return !!row && !list && !!row.spec.k && (mode === 'full' || pinRows.indexOf(row) >= 0); }
   function letGo() { clearTimeout(held); held = 0; }
   function hold(row) { letGo(); held = setTimeout(function () { held = -1; if (opened) pin(row); }, HOLD); }
@@ -1177,6 +1147,7 @@
     var k = e.keyCode, used = true;
     if (!opened) return;
     if (focus && focus.input && (k === KEY.LEFT || k === KEY.RIGHT)) return;   // moves the text cursor
+    if (k >= KEY.LEFT && k <= KEY.DOWN) { keyNav = true; keyPx = lastPx; keyPy = lastPy; }
     if (k === KEY.UP) move(0, -1);
     else if (k === KEY.DOWN) move(0, 1);
     else if (k === KEY.LEFT) move(-1, 0);
@@ -1201,6 +1172,11 @@
 
   function hit(t, sel) { return t.closest ? t.closest(sel) : null; }
   document.addEventListener('mousemove', function (e) {
+    lastPx = e.clientX; lastPy = e.clientY;
+    if (keyNav) {
+      if (Math.abs(lastPx - keyPx) + Math.abs(lastPy - keyPy) < 14) return;
+      keyNav = false;
+    }
     var i = opened && hit(e.target, '.item');
     if (!i || i === focus || (i.row && !i.row.usable())) return;
     moved = true;
