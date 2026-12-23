@@ -85,13 +85,14 @@ for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page', 'tweaks'
   }
 }
 
-// 2. Verify QtQuick 2.4 compatibility of tweaks/QuickMenuUI.qml
+// 2. Verify QtQuick 2.4 compatibility & zero heavy GPU effects in tweaks/QuickMenuUI.qml
 const qmlPath = path.join(ROOT, 'tweaks/QuickMenuUI.qml');
 const qmlSrc = fs.readFileSync(qmlPath, 'utf8');
 assert(qmlSrc.includes('import QtQuick 2.4'), 'QuickMenuUI.qml must import QtQuick 2.4');
 assert(!/import QtQuick 2\.(?:[5-9]|1\d)/.test(qmlSrc), 'QuickMenuUI.qml must not require QtQuick > 2.4');
 assert(!/font\.weight:\s*\d/.test(qmlSrc), 'QuickMenuUI.qml must use Font.* enum weights for QtQuick 2.4');
 assert(!/\b(TapHandler|HoverHandler|Shape)\b/.test(qmlSrc), 'QuickMenuUI.qml must not use QtQuick 2.12+ handlers');
+assert(!/QtGraphicalEffects|\b(DropShadow|FastBlur|GaussianBlur)\b/.test(qmlSrc), 'QuickMenuUI.qml must not use heavy QtGraphicalEffects / blur / DropShadow');
 
 // 3. Unit-test tweaks/settings-keyfilter.js native controller in VM harness
 const lunaCalls = [];
@@ -241,15 +242,65 @@ assert.equal(uiObj.focusRow, 2);
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.pictureLabel, 'Cinema');
 
-// Navigate to LG Sound (Row 5), toggle On -> disconnects Haylou first then connects LG MINI
+// Moving down from Row 0 col 3 clamps focusCol to 0 on Row 1
+uiObj.focusRow = 0;
+uiObj.focusCol = 3;
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.focusRow, 1);
+assert.equal(uiObj.focusCol, 0);
+
+// Navigate to BT tiles row (Row 5): col 0 = LG Sound, col 1 = Haylou
 uiObj.focusRow = 5;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.focusCol, 1);
+assert.equal(sendKey(kfBox.Qt.Key_Left, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.focusCol, 0);
+
+// Return on col 0 connects LG MINI & disconnects Haylou
 assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.lgSoundOn, true);
 assert.equal(uiObj.haylouOn, false);
 assert(lunaCalls.some((c) => c.svc === 'com.webos.service.btaudiosrc' && c.method === '/disconnect' && c.p.address === '00:00:00:00:16:36'));
 assert(lunaCalls.some((c) => c.svc === 'com.webos.service.btaudiosrc' && c.method === '/connect' && c.p.address === '08:ef:3b:13:ac:df'));
 
-// Back closes Quick Menu AND swallows matching key-up
+// Return on col 1 connects Haylou & disconnects LG MINI
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.focusCol, 1);
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.haylouOn, true);
+assert.equal(uiObj.lgSoundOn, false);
+
+// Sleep timer (Row 6) step Right: Off -> 30 min
+uiObj.focusRow = 6;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.sleepLabel, '30 min');
+
+// Footer (Row 7): col 0 = Screen off, col 1 = LG Settings
+uiObj.focusRow = 7;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.focusCol, 1);
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert(launched.includes('com.palm.app.settings'));
+assert.equal(uiObj.open, false);
+
+// Re-open, activate Screen off (Row 7 col 0) -> closes menu and queues turnOffScreen
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, true);
+uiObj.focusRow = 7;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, false);
+for (const t of [...timers.values()]) { if (t.ms === 350) t.fn(); }
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.tvpower' && c.method === '/power/turnOffScreen'));
+
+// Re-open and verify Back closes Quick Menu AND swallows matching key-up
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, true);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.open, false);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);

@@ -8,7 +8,7 @@
 var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml";
 var QM_LONG_PRESS_MS = 600;
-var QM_ROW_COUNT = 10; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: LG Sound, 6: Haylou, 7: screenOff, 8: sleep, 9: LG Settings
+var QM_ROW_COUNT = 8; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: footer (Screen off | LG Settings)
 var QM_LG_ADDR = "08:ef:3b:13:ac:df";
 var QM_HAYLOU_ADDR = "00:00:00:00:16:36";
 
@@ -392,6 +392,12 @@ function qmCycleWrap(list, cur) {
     return list[(i + 1) % list.length];
 }
 
+function qmRowCols(row) {
+    if (row === 0) return qmInputs.length;
+    if (row === 5 || row === 7) return 2;
+    return 1;
+}
+
 function qmStepRow(row, delta) {
     if (row === 0) {
         if (!qmUI) return;
@@ -408,12 +414,14 @@ function qmStepRow(row, delta) {
         var ns = qmCycle(qmSoundModes, qmSoundMode, delta);
         if (ns !== qmSoundMode) { qmSoundMode = ns; qmSyncUI(); qmSetSetting("sound", "soundMode", ns, false); }
     } else if (row === 5) {
-        qmSetBt("lg", delta > 0);
+        if (!qmUI) return;
+        qmUI.focusCol = (qmUI.focusCol + delta + 2) % 2;
     } else if (row === 6) {
-        qmSetBt("haylou", delta > 0);
-    } else if (row === 8) {
         var nt = qmCycle(qmSleepModes, qmSleepMode, delta);
         if (nt !== qmSleepMode) { qmSleepMode = nt; qmSyncUI(); qmSetSetting("time", "sleepTimer", nt, false); }
+    } else if (row === 7) {
+        if (!qmUI) return;
+        qmUI.focusCol = (qmUI.focusCol + delta + 2) % 2;
     }
 }
 
@@ -439,9 +447,10 @@ function qmOpenLgSettings() {
     }
 }
 
-function qmActivateRow(row) {
+function qmActivateRow(row, col) {
+    var c = (col !== undefined) ? col : (qmUI ? qmUI.focusCol : 0);
     if (row === 0) {
-        qmSelectInput(qmUI ? qmUI.focusCol : 0);
+        qmSelectInput(c);
     } else if (row === 2) {
         var np = qmCycleWrap(qmPicModes, qmPicMode);
         if (np !== qmPicMode) { qmPicMode = np; qmSyncUI(); qmSetSetting("picture", "pictureMode", np, true); }
@@ -452,23 +461,24 @@ function qmActivateRow(row) {
         var ns = qmCycleWrap(qmSoundModes, qmSoundMode);
         if (ns !== qmSoundMode) { qmSoundMode = ns; qmSyncUI(); qmSetSetting("sound", "soundMode", ns, false); }
     } else if (row === 5) {
-        qmSetBt("lg", !qmLgOn);
+        if (c === 0) qmSetBt("lg", !qmLgOn);
+        else qmSetBt("haylou", !qmHaylouOn);
     } else if (row === 6) {
-        qmSetBt("haylou", !qmHaylouOn);
-    } else if (row === 7) {
-        qmClose();
-        if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
-            genericTimer.set(350, function () {
-                qmLuna("com.webos.service.tvpower", "/power/turnOffScreen", { standbyMode: "active" });
-            });
-        } else {
-            qmLuna("com.webos.service.tvpower", "/power/turnOffScreen", { standbyMode: "active" });
-        }
-    } else if (row === 8) {
         var nt = qmCycleWrap(qmSleepModes, qmSleepMode);
         if (nt !== qmSleepMode) { qmSleepMode = nt; qmSyncUI(); qmSetSetting("time", "sleepTimer", nt, false); }
-    } else if (row === 9) {
-        qmOpenLgSettings();
+    } else if (row === 7) {
+        if (c === 0) {
+            qmClose();
+            if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
+                genericTimer.set(350, function () {
+                    qmLuna("com.webos.service.tvpower", "/power/turnOffScreen", { standbyMode: "active" });
+                });
+            } else {
+                qmLuna("com.webos.service.tvpower", "/power/turnOffScreen", { standbyMode: "active" });
+            }
+        } else {
+            qmOpenLgSettings();
+        }
     }
 }
 
@@ -500,7 +510,11 @@ function qmEnsureUI() {
             onSelectRow: function (r, c) {
                 if (!qmUI) return;
                 qmUI.focusRow = r;
-                if (r === 0 && c !== undefined) qmUI.focusCol = c;
+                if (c !== undefined) {
+                    qmUI.focusCol = Math.max(0, Math.min(qmRowCols(r) - 1, c));
+                } else {
+                    qmUI.focusCol = Math.min(qmUI.focusCol, Math.max(0, qmRowCols(r) - 1));
+                }
             }
         };
         qmSyncUI();
@@ -620,6 +634,7 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
                 if (qmUI.bumpIdle) qmUI.bumpIdle();
                 var dir = key === Qt.Key_Up ? -1 : 1;
                 qmUI.focusRow = (qmUI.focusRow + dir + QM_ROW_COUNT) % QM_ROW_COUNT;
+                qmUI.focusCol = Math.min(qmUI.focusCol, Math.max(0, qmRowCols(qmUI.focusRow) - 1));
             }
             return KeyPolicy.Accepted;
         }
