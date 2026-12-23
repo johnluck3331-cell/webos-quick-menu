@@ -90,10 +90,11 @@ assert.equal(box.Labels.name('backlight'), 'Backlight');
 assert.equal(box.Labels.name('localDimming'), 'Local dimming');
 assert.equal(box.Labels.value('freesync', 'wide'), 'Wide');
 assert.equal(box.Labels.name('lgSound'), 'LG Sound');
-assert.equal(box.MENU_CONFIG.lgSound.address, '08:ef:3b:13:ac:df');
+assert.equal(box.Labels.name('haylou'), 'Haylou');
+assert.equal(box.MENU_CONFIG.btQuick.map((d) => d.address).join(','), '08:ef:3b:13:ac:df,00:00:00:00:16:36');
 assert.equal(box.MENU_CONFIG.recognise('XBOX Game Console'), 'xbox');
 const soundKeys = box.PAGES.find((p) => p.id === 'sound').rows.map((r) => r.k);
-assert(soundKeys.includes('lgSound'), 'Sound page must include lgSound');
+assert(soundKeys.includes('lgSound') && soundKeys.includes('haylou'), 'Sound page must include lgSound and haylou');
 
 const pictureRows = box.PAGES.find((p) => p.id === 'picture').rows;
 const pictureKeys = pictureRows.map((r) => r.k);

@@ -7,7 +7,7 @@
   var nets = [['Living room', 2], ['Living room', 3, 1], ['Neighbour', 2], ['Office', 2, 2], ['Cafe guest', 1, 0, true]].map(function (n) {
     return { networkInfo: { ssid: n[0], displayName: n[0], signalBars: n[1], profileId: n[2] || undefined, availableSecurityTypes: n[3] ? ['none'] : ['psk'] } };
   });
-  var speakers = [{ name: 'LG MINI(AC:DF)', address: '08:ef:3b:13:ac:df', state: 'connected', type: 'bt_audio', display: false }, { name: 'Bookshelf speakers', address: '00:00:00:00:00:01', state: 'disconnected', type: 'bt_audio' }];
+  var speakers = [{ name: 'LG MINI(AC:DF)', address: '08:ef:3b:13:ac:df', state: 'disconnected', type: 'bt_audio', display: false }, { name: 'Haylou GT7 Neo', address: '00:00:00:00:16:36', state: 'connected', type: 'bt_audio', display: false }, { name: 'Bookshelf speakers', address: '00:00:00:00:00:01', state: 'disconnected', type: 'bt_audio' }];
   var demo = root.DEMO = { wifi: wifi, speakers: speakers, settings: S, calls: [], fg: 'com.webos.app.hdmi1', range: 'sdr', refuse: false, bars: 3, vrr: 'off', fps: 60, audio: 'AUDIO_CODEC_PCM', every: 1000,
     video: { sink: 'MAIN', connected: true, connectedSource: 'HDMI', width: 3840, height: 2160, frameRate: 60, videoInfo: { pixelEncoding: 'YCbCr444', hdrType: 'none', allmEnabled: 0 } } };
   root.demoCall = function (uri, p) {

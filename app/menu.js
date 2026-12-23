@@ -11,6 +11,7 @@
     picture: icon('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 16.5l4.7-4.4 3.6 3.3 3.4-3 5.3 4.6"/><circle cx="15.5" cy="9" r="1.2"/>'),
     sound: icon('<path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM15.5 9.2a4 4 0 010 5.6M18 6.7a7.5 7.5 0 010 10.6"/>'),
     lgSound: icon('<path d="M3.5 9.5v5h3L11 18.5v-13L6.5 9.5z"/><path d="M16 5.5v13l4-3.5-5.5-5M16 5.5l4 3.5-5.5 5"/>'),
+    haylou: icon('<path d="M4.5 14a7.5 7.5 0 0115 0"/><rect x="3.5" y="13.5" width="3.5" height="6" rx="1.5"/><rect x="17" y="13.5" width="3.5" height="6" rx="1.5"/>'),
     screenOff: icon('<rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/><path d="M9 20.5h6M9.8 8.5l4.4 4.5M14.2 8.5L9.8 13"/>'),
     sleepTimer: icon('<path d="M19.5 14.2A8 8 0 119.8 4.5a6.4 6.4 0 009.7 9.7z"/>'),
     gear: icon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-2.8 1.17V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-2.9-1.08l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 002.8 1.17l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9c.26.6.85 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>'),
@@ -55,7 +56,7 @@
   /* ---- what is known about the TV: vals and desc by category and key ---- */
   var vals = {}, desc = {}, ctx = { input: '', signal: '', pictureMode: '', app: '' }, inputs = [], cards = {};
   // Settings that are not in the TV's settings service: this menu's own, and the network.
-  var local = { menu: function (k, v) { saveOwn(); if (k === 'lgSound') applyLgSound(v); }, net: function (k, v) { Net.write(k, v); } };
+  var local = { menu: function (k, v) { saveOwn(); if (btSpec(k)) applyBtQuick(k, v === 'on'); }, net: function (k, v) { Net.write(k, v); } };
   // Nothing is changed from a remembered value: every key has to be read since the menu opened, because the
   // input, or another remote, may have changed it. known: key -> the opening it was last read in.
   var known = {}, session = 0;
@@ -120,10 +121,12 @@
   }
 
   /* This menu's own settings go through the same rows as the TV's. */
-  var own = { menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', lgSound: 'off', pins: [] };
+  var own = { menuBrightness: 100, brightnessStep: String(cfg.brightnessStep || 5), language: cfg.lang || 'auto', shrink: 'off', lgSound: 'off', haylou: 'off', pins: [] };
   Object.assign(own, recollect('quickMenu'));
+  if (own.lgSound !== 'on') own.lgSound = 'off';
+  if (own.haylou !== 'on') own.haylou = 'off';
   vals.menu = own;
-  desc.menu = { menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']), lgSound: choice(['off', 'auto', 'on']) };
+  desc.menu = { menuBrightness: { visible: true, active: true, min: 30, max: 100 }, brightnessStep: choice(['1', '2', '5', '10']), language: choice(['auto', 'en', 'pt']), shrink: choice(['on', 'off']), lgSound: choice(['off', 'on']), haylou: choice(['off', 'on']) };
   function applyOwn() {
     var k = own.menuBrightness / 100, root = document.documentElement.style;
     function grey(r, g, b) { return 'rgb(' + [r, g, b].map(function (x) { return Math.round(x * k); }).join(',') + ')'; }
@@ -374,6 +377,7 @@
   var underGame = rule();   // only the longer list of the game view is split in two
   quick({ c: 'sound', k: 'soundMode', name: 'sound' }, 'sound');
   quick({ c: 'menu', k: 'lgSound' }, 'lgSound');
+  quick({ c: 'menu', k: 'haylou' }, 'haylou');
   quick({ name: 'screenOff', press: function () {
     // Late enough that releasing the OK button does not wake the screen again.
     close(TV.screenOff, 450);
@@ -438,7 +442,7 @@
     drawn = view;
     main.classList.toggle('game', game);
     main.classList.toggle('compact', compact);
-    main.classList.toggle('tight', extra > (read ? 1 : 2));
+    main.classList.toggle('tight', extra > (read ? 0 : 1));
     paintLogos();
     hero.hidden = underHero.hidden = !read;
     underGame.hidden = !game;
@@ -953,27 +957,39 @@
 
   /* ---- Bluetooth sound ---- */
   var paired = [];
-  function lgSoundDevice() {
-    var s = cfg.lgSound || {}, mac = String(s.address || '').toLowerCase();
+  function btSpec(key) { return (cfg.btQuick || []).filter(function (s) { return s.key === key; })[0] || null; }
+  function btMatch(s) {
+    var mac = String(s.address || '').toLowerCase();
     return paired.filter(function (d) {
       return (mac && String(d.address || '').toLowerCase() === mac) || (s.match && s.match.test(d.name || ''));
     })[0] || null;
   }
-  function lgSoundAddr() { var d = lgSoundDevice(); return (d && d.address) || (cfg.lgSound && cfg.lgSound.address) || '08:ef:3b:13:ac:df'; }
-  function syncLgSound() {
-    if (own.lgSound === 'auto') return;
-    var d = lgSoundDevice();
-    if (!d) return;
-    var liveMode = d.state === 'connected' ? 'on' : 'off';
-    if (own.lgSound !== liveMode) { own.lgSound = liveMode; keep('quickMenu', own); }
+  function syncBtQuick() {
+    if (!paired.length) return;
+    var changed = false;
+    (cfg.btQuick || []).forEach(function (s) {
+      var d = btMatch(s);
+      if (!d) return;
+      var v = d.state === 'connected' ? 'on' : 'off';
+      if (own[s.key] !== v) { own[s.key] = v; changed = true; }
+    });
+    if (changed) keep('quickMenu', own);
   }
-  function applyLgSound(mode) {
-    if (!TV.lgSound) return;
-    TV.lgSound.set(mode, lgSoundAddr()).then(function () {
+  function applyBtQuick(key, on) {
+    var s = btSpec(key);
+    if (!s || !TV.btQuick) return;
+    var d = btMatch(s), addr = (d && d.address) || s.address, active = paired.filter(function (x) { return x.state === 'connected'; })[0];
+    if (on) {
+      (cfg.btQuick || []).forEach(function (o) { if (o.key !== key) own[o.key] = 'off'; });
+      keep('quickMenu', own);
+    }
+    TV.btQuick.set(on, addr, on && active ? active.address : '').then(function () {
       setTimeout(function () { if (opened) readPaired(); }, 1500);
-    }).catch(function () {});
+    }).catch(function () {
+      setTimeout(function () { if (opened) readPaired(); }, 800);
+    });
   }
-  function readPaired() { return TV.bt.paired().then(function (d) { paired = d; syncLgSound(); updateAll(); }).catch(function () {}); }
+  function readPaired() { return TV.bt.paired().then(function (d) { paired = d; syncBtQuick(); updateAll(); }).catch(function () {}); }
   function openBluetooth(row) {
     openView(row, Labels.name('bluetooth')); list.note = Labels.help('btSearch');
     var mine = list, seen = {};

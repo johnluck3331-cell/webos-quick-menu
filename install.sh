@@ -38,7 +38,6 @@ case "$1" in
       luna-send -w 3000 -n 1 luna://com.webos.applicationManager/getAppInfo '{"id":"com.palm.app.settings"}' </dev/null 2>/dev/null | grep -q '"returnValue": *true' && break; sleep 3
     done
     apply; tail -n 200 $LOG > $LOG.new && mv $LOG.new $LOG
-    sh $ROOT/tools/lg-sound.sh boot >/dev/null 2>&1 &
     # Only stay resident watching Glasshouse if Glasshouse integration is active.
     if [ -f $G/lib/routes.js ] && ! want alone; then
       while sleep 60; [ -f $ROOT/state/parts ]; do
@@ -59,7 +58,8 @@ case "$1" in
     echo "version: $(cat $ROOT/VERSION)"; echo "parts: $(tr '\n' ' ' < $ROOT/state/parts)"; echo "menu: $(sh $ROOT/quick-menu.sh status)"; tail -n 5 $LOG ;;
   remove)
     [ -d $ROOT ] || { echo "not installed"; exit 0; }
-    sh $ROOT/tools/lg-sound.sh stop >/dev/null 2>&1 || true
+    [ -f $ROOT/state/lg-sound.pid ] && kill "$(cat $ROOT/state/lg-sound.pid 2>/dev/null)" 2>/dev/null || true
+    rm -f $ROOT/state/lg-sound $ROOT/state/lg-sound.addr $ROOT/state/lg-sound.pid
     glasshouse off; sh $ROOT/tweaks/splash.sh off; sh $ROOT/tweaks/banner.sh off; echo "menu: $(sh $ROOT/quick-menu.sh remove)"
     rm -f $HOOK $ROOT/state/parts
     echo "Removed. $ROOT is no longer used, it still has your logos. Restart the TV before deleting it." ;;
@@ -82,6 +82,8 @@ case "$1" in
       mv $ROOT/new/presets $ROOT/splash/presets && mv $ROOT/new/* $ROOT/ && rm -rf "${ROOT:?}/new" "${ROOT:?}/old"
       cp "$HERE/quick-menu.sh" "$HERE/install.sh" "$HERE/LICENSE" "$HERE/VERSION" $ROOT/
     fi
+    [ -f $ROOT/state/lg-sound.pid ] && kill "$(cat $ROOT/state/lg-sound.pid 2>/dev/null)" 2>/dev/null || true
+    rm -f $ROOT/state/lg-sound $ROOT/state/lg-sound.addr $ROOT/state/lg-sound.pid
     mkdir -p $ROOT/app/mine
     for f in inputs.js tv.js memory.js; do [ -f $ROOT/app/mine/$f ] || : > $ROOT/app/mine/$f; done
     chmod -R a+rX $ROOT/app $ROOT/splash
