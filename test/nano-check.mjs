@@ -133,6 +133,7 @@ const uiObj = {
   wallpaperLabel: 'Aurora',
   wallpaperPrev: false,
   wallpaperNext: true,
+  wallpaperDimOn: false,
   statusNote: '',
   callbacks: {},
   bumpIdle() {},
@@ -156,6 +157,7 @@ const homeObj = {
   resumeTitle: '',
   networkType: '',
   wallpaperUrl: '',
+  wallpaperDimOn: false,
   lgSoundOn: false,
   haylouOn: false,
   inputs: [],
@@ -191,10 +193,10 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.0') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.1') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.0') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.1') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -359,12 +361,20 @@ uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.sleepLabel, '30 min');
 
-// Wallpaper switcher (Row 8): Right steps Aurora -> Horizon and persists quickmenu.wallpaper
+// Wallpaper switcher (Row 8 col 0): Right steps Aurora -> Horizon and persists quickmenu.wallpaper
 uiObj.focusRow = 8;
 uiObj.focusCol = 0;
+assert.equal(uiObj.wallpaperDimOn, false, 'Wallpaper dim must default OFF');
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.wallpaperLabel, 'Horizon');
 assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.wallpaper'] === 'horizon'));
+// Row 8 col 1 toggles optional dark readability scrim (quickmenu.wallpaperDim)
+uiObj.focusCol = 1;
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.wallpaperDimOn, true);
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.wallpaperDim'] === true));
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.wallpaperDimOn, false);
 
 // Footer (Row 9): col 0 = Screen off, col 1 = LG Settings
 uiObj.focusRow = 9;

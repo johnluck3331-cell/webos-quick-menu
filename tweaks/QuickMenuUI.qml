@@ -43,6 +43,7 @@ Item {
     property string wallpaperLabel: "Aurora"
     property bool wallpaperPrev: true
     property bool wallpaperNext: true
+    property bool wallpaperDimOn: false
     property string statusNote: ""
 
     readonly property string xboxLogoUrl: "file:///var/lib/webos-quick-menu/tweaks/assets/xbox-logo.png"
@@ -1314,68 +1315,112 @@ Item {
                     }
                 }
 
-                // Row 8 — Wallpaper Switcher (low-RAM single async image)
-                Rectangle {
+                // Row 8 — Wallpaper Switcher (col 0) + Optional Dim toggle (col 1)
+                Row {
                     id: wpRow
-                    property bool isFocused: qm.focusRow === 8
-                    property bool isCustom: qm.wallpaperLabel === "Custom"
                     width: parent.width
                     height: 52 * qm.s
-                    radius: 18 * qm.s
-                    color: isFocused ? qm.colFocus : qm.colCard
-                    border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
-                    border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
-                    antialiasing: true
-                    Behavior on color { ColorAnimation { duration: 90 } }
+                    spacing: 8 * qm.s
 
-                    MouseArea {
-                        anchors.fill: parent; hoverEnabled: true; enabled: qm.open
-                        onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0) }
-                        onClicked: { qm.bumpIdle(); qm.cb("onActivate", 8) }
-                    }
-
-                    Row {
-                        anchors.left: parent.left; anchors.leftMargin: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12 * qm.s
-                        Loader {
-                            width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
-                            sourceComponent: glyphComp
-                            onLoaded: {
-                                item.glyph = "wallpaper"
-                                item.iconColor = Qt.binding(function () {
-                                    return wpRow.isFocused ? qm.colAccentBright : qm.colMuted
-                                })
-                            }
-                        }
-                        Text {
-                            text: "Wallpaper"; color: qm.colText; font.family: qm.family
-                            font.pixelSize: 21 * qm.s; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
+                    // Col 0 — Wallpaper preset cycler
                     Rectangle {
-                        anchors.right: parent.right; anchors.rightMargin: 12 * qm.s; anchors.verticalCenter: parent.verticalCenter
-                        width: 204 * qm.s; height: 38 * qm.s; radius: 19 * qm.s
-                        color: wpRow.isFocused ? "#151F30" : "transparent"
-                        border.width: wpRow.isFocused ? Math.max(1, qm.s) : 0
-                        border.color: "#2F4261"
+                        id: wpCard
+                        property bool isFocused: qm.focusRow === 8 && qm.focusCol === 0
+                        width: wpRow.width - 96 * qm.s
+                        height: wpRow.height
+                        radius: 18 * qm.s
+                        color: isFocused ? qm.colFocus : qm.colCard
+                        border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                        border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
                         antialiasing: true
+                        Behavior on color { ColorAnimation { duration: 90 } }
+
+                        MouseArea {
+                            anchors.fill: parent; hoverEnabled: true; enabled: qm.open
+                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0) }
+                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onActivate", 8, 0) }
+                        }
 
                         Row {
-                            anchors.fill: parent
-                            Item {
-                                width: 34 * qm.s; height: parent.height
-                                Text { anchors.centerIn: parent; text: "‹"; color: wpRow.isFocused ? (qm.wallpaperPrev ? qm.colText : "#3D485C") : "#5A657A"; font.family: qm.family; font.pixelSize: 24 * qm.s }
-                                MouseArea { anchors.fill: parent; enabled: qm.open; onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onStep", 8, -1) } }
+                            anchors.left: parent.left; anchors.leftMargin: 18 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10 * qm.s
+                            Loader {
+                                width: 20 * qm.s; height: 20 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                sourceComponent: glyphComp
+                                onLoaded: {
+                                    item.glyph = "wallpaper"
+                                    item.iconColor = Qt.binding(function () {
+                                        return wpCard.isFocused ? qm.colAccentBright : qm.colMuted
+                                    })
+                                }
                             }
                             Text {
-                                width: 136 * qm.s; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                                text: qm.wallpaperLabel; color: wpRow.isFocused ? qm.colText : qm.colMuted; font.family: qm.family; font.pixelSize: 18 * qm.s; font.weight: wpRow.isFocused ? Font.DemiBold : Font.Normal
+                                text: "Wallpaper"; color: qm.colText; font.family: qm.family
+                                font.pixelSize: 20 * qm.s; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
                             }
-                            Item {
-                                width: 34 * qm.s; height: parent.height
-                                Text { anchors.centerIn: parent; text: "›"; color: wpRow.isFocused ? (qm.wallpaperNext ? qm.colText : "#3D485C") : "#5A657A"; font.family: qm.family; font.pixelSize: 24 * qm.s }
-                                MouseArea { anchors.fill: parent; enabled: qm.open; onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onStep", 8, 1) } }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 10 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            width: 192 * qm.s; height: 36 * qm.s; radius: 18 * qm.s
+                            color: wpCard.isFocused ? "#151F30" : "transparent"
+                            border.width: wpCard.isFocused ? Math.max(1, qm.s) : 0
+                            border.color: "#2F4261"
+                            antialiasing: true
+
+                            Row {
+                                anchors.fill: parent
+                                Item {
+                                    width: 30 * qm.s; height: parent.height
+                                    Text { anchors.centerIn: parent; text: "‹"; color: wpCard.isFocused ? qm.colText : "#5A657A"; font.family: qm.family; font.pixelSize: 22 * qm.s }
+                                    MouseArea { anchors.fill: parent; enabled: qm.open; onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onStep", 8, -1) } }
+                                }
+                                Text {
+                                    width: 132 * qm.s; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                                    text: qm.wallpaperLabel; color: wpCard.isFocused ? qm.colText : qm.colMuted; font.family: qm.family; font.pixelSize: 17 * qm.s; font.weight: wpCard.isFocused ? Font.DemiBold : Font.Normal
+                                }
+                                Item {
+                                    width: 30 * qm.s; height: parent.height
+                                    Text { anchors.centerIn: parent; text: "›"; color: wpCard.isFocused ? qm.colText : "#5A657A"; font.family: qm.family; font.pixelSize: 22 * qm.s }
+                                    MouseArea { anchors.fill: parent; enabled: qm.open; onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onStep", 8, 1) } }
+                                }
+                            }
+                        }
+                    }
+
+                    // Col 1 — Optional dark readability scrim toggle
+                    Rectangle {
+                        id: wpDimBtn
+                        property bool isFocused: qm.focusRow === 8 && qm.focusCol === 1
+                        width: 88 * qm.s
+                        height: wpRow.height
+                        radius: 18 * qm.s
+                        color: qm.wallpaperDimOn ? (isFocused ? "#213A61" : qm.colActiveBg) : (isFocused ? qm.colFocus : qm.colCard)
+                        border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                        border.color: isFocused ? qm.colFocusBorder : (qm.wallpaperDimOn ? qm.colAccent : qm.colCardBorder)
+                        antialiasing: true
+                        Behavior on color { ColorAnimation { duration: 90 } }
+
+                        MouseArea {
+                            anchors.fill: parent; hoverEnabled: true; enabled: qm.open
+                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 1) }
+                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 1); qm.cb("onActivate", 8, 1) }
+                        }
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 0
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "Dim"
+                                color: (qm.wallpaperDimOn || wpDimBtn.isFocused) ? qm.colText : qm.colMuted
+                                font.family: qm.family; font.pixelSize: 16 * qm.s; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: qm.wallpaperDimOn ? "On" : "Off"
+                                color: qm.wallpaperDimOn ? qm.colAccentBright : qm.colSubtle
+                                font.family: qm.family; font.pixelSize: 12 * qm.s
                             }
                         }
                     }

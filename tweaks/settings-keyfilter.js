@@ -9,9 +9,10 @@ var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_LG_HOME_ID = "com.webos.app.home";
 var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
 var QM_CFG_WALLPAPER = "quickmenu.wallpaper";
+var QM_CFG_WALLPAPER_DIM = "quickmenu.wallpaperDim";
 var QM_CFG_CUSTOM_WALLPAPERS = "quickmenu.customWallpapers";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.0";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.0";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.1";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.1";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
@@ -51,6 +52,7 @@ var qmResumeAppId = "";
 var qmResumeTitle = "";
 var qmHomeOnly = false;
 var qmWallpaper = "aurora";
+var qmWallpaperDim = false;
 var qmAllowLgHomeOnce = false;
 var qmBootRetry = 0;
 var qmPowerState = "Active";
@@ -188,8 +190,17 @@ function qmOnConfigChanged(r) {
             qmWallpaper = cfg[QM_CFG_WALLPAPER];
             wpDirty = true;
         }
+        if (typeof cfg[QM_CFG_WALLPAPER_DIM] === "boolean") {
+            qmWallpaperDim = !!cfg[QM_CFG_WALLPAPER_DIM];
+            wpDirty = true;
+        }
         if (wpDirty) {
-            if (qmHomeUI) { try { qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper); } catch (e) {} }
+            if (qmHomeUI) {
+                try {
+                    qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper);
+                    qmHomeUI.wallpaperDimOn = qmWallpaperDim;
+                } catch (e) {}
+            }
             if (qmUI) { try { qmSyncUI(); } catch (e) {} }
         }
         if (typeof cfg[QM_CFG_HOME_ONLY] !== "boolean") return;
@@ -269,7 +280,7 @@ function qmOnPowerChanged(r) {
 }
 
 function init() {
-    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER, QM_CFG_CUSTOM_WALLPAPERS], subscribe: true }, qmOnConfigChanged);
+    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER, QM_CFG_WALLPAPER_DIM, QM_CFG_CUSTOM_WALLPAPERS], subscribe: true }, qmOnConfigChanged);
     qmLunaSub("com.webos.applicationManager", "/getForegroundAppInfo", { subscribe: true }, qmOnForegroundChanged);
     qmLunaSub("com.webos.service.tvpower", "/power/getPowerState", { subscribe: true }, qmOnPowerChanged);
 }
@@ -592,6 +603,7 @@ function qmSyncHomeUI() {
         qmHomeUI.resumeTitle = qmResumeTitle;
         qmHomeUI.networkType = qmNetType;
         qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper);
+        qmHomeUI.wallpaperDimOn = qmWallpaperDim;
         qmHomeUI.lgSoundOn = qmLgOn;
         qmHomeUI.haylouOn = qmHaylouOn;
 
@@ -660,6 +672,7 @@ function qmSyncUI() {
         qmUI.wallpaperLabel = qmWallpaperLabelFor(qmWallpaper);
         qmUI.wallpaperPrev = qmWallpaperList.length > 1;
         qmUI.wallpaperNext = qmWallpaperList.length > 1;
+        qmUI.wallpaperDimOn = qmWallpaperDim;
         if (qmHomeIsOpen()) qmSyncHomeUI();
     } catch (e) {
         console.warn("quick-menu sync: " + e);
@@ -935,8 +948,24 @@ function qmCycleWrap(list, cur) {
 
 function qmRowCols(row) {
     if (row === 0) return qmInputs.length;
-    if (row === 5 || row === 9) return 2;
+    if (row === 5 || row === 8 || row === 9) return 2;
     return 1;
+}
+
+function qmSetWallpaperDim(wantOn) {
+    qmWallpaperDim = !!wantOn;
+    var configs = {};
+    configs[QM_CFG_WALLPAPER_DIM] = qmWallpaperDim;
+    qmLuna("com.webos.service.config", "/setConfigs", { configs: configs });
+    var note = qmWallpaperDim ? "Wallpaper dim: On" : "Wallpaper dim: Off";
+    if (qmUI) qmUI.statusNote = note;
+    if (qmHomeUI) {
+        try {
+            qmHomeUI.wallpaperDimOn = qmWallpaperDim;
+            if (qmHomeUI.open) qmHomeUI.statusNote = note;
+        } catch (e) {}
+    }
+    qmSyncUI();
 }
 
 function qmSetWallpaper(nextId) {
@@ -1009,7 +1038,8 @@ function qmStepRow(row, delta) {
     } else if (row === 7) {
         qmSetHomeOnly(delta > 0);
     } else if (row === 8) {
-        qmStepWallpaper(delta);
+        if (qmUI && qmUI.focusCol === 1) qmSetWallpaperDim(delta > 0);
+        else qmStepWallpaper(delta);
     } else if (row === 9) {
         if (!qmUI) return;
         qmUI.focusCol = (qmUI.focusCol + delta + 2) % 2;
@@ -1075,7 +1105,8 @@ function qmActivateRow(row, col) {
     } else if (row === 7) {
         qmSetHomeOnly(!qmHomeOnly);
     } else if (row === 8) {
-        qmStepWallpaper(1);
+        if (c === 1) qmSetWallpaperDim(!qmWallpaperDim);
+        else qmStepWallpaper(1);
     } else if (row === 9) {
         if (c === 0) {
             qmClose();

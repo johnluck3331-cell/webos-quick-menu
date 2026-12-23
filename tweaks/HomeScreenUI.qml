@@ -22,6 +22,7 @@ Item {
     property string resumeTitle: ""
     property string networkType: ""
     property string wallpaperUrl: ""
+    property bool wallpaperDimOn: false
     property bool lgSoundOn: false
     property bool haylouOn: false
 
@@ -257,13 +258,13 @@ Item {
             sourceSize.height: 1080
         }
 
-        // Readability left-to-right scrim (keeps spotlight stage crisp over any wallpaper)
+        // Readability left-to-right scrim (optional, off by default via wallpaperDimOn)
         Rectangle {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             width: parent.width * 0.72
-            visible: qmHome.hasWallpaper
+            visible: qmHome.hasWallpaper && qmHome.wallpaperDimOn
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#D605080F" }
                 GradientStop { position: 0.45; color: "#80060911" }
@@ -271,13 +272,13 @@ Item {
             }
         }
 
-        // Readability bottom vignette (anchors glass dock & inputs cleanly over wallpapers)
+        // Readability bottom vignette (optional, off by default via wallpaperDimOn)
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: parent.height * 0.56
-            visible: qmHome.hasWallpaper
+            visible: qmHome.hasWallpaper && qmHome.wallpaperDimOn
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#00050810" }
                 GradientStop { position: 0.52; color: "#78050810" }
@@ -285,26 +286,26 @@ Item {
             }
         }
 
-        // Readability top vignette (keeps clock/status pills crisp)
+        // Readability top vignette (optional, off by default via wallpaperDimOn)
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: parent.height * 0.22
-            visible: qmHome.hasWallpaper
+            visible: qmHome.hasWallpaper && qmHome.wallpaperDimOn
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#9004060B" }
                 GradientStop { position: 1.0; color: "#0004060B" }
             }
         }
 
-        // Dynamic top-left spotlight wash tinted by active dock tile (softened over wallpapers)
+        // Dynamic top-left spotlight wash tinted by active dock tile (off on raw wallpaper unless dimmed)
         Rectangle {
             anchors.top: parent.top
             anchors.left: parent.left
             width: parent.width * 0.76
             height: parent.height * 0.68
-            opacity: qmHome.hasWallpaper ? 0.42 : 1.0
+            opacity: qmHome.hasWallpaper ? (qmHome.wallpaperDimOn ? 0.42 : 0.0) : 1.0
             Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 160 } }
             gradient: Gradient {
                 GradientStop {
@@ -356,6 +357,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qmHome.clockText
                 color: qmHome.colText
+                style: (qmHome.hasWallpaper && !qmHome.wallpaperDimOn) ? Text.Raised : Text.Normal
+                styleColor: "#99000000"
                 font.family: qmHome.family
                 font.pixelSize: 42 * qmHome.s
                 font.weight: Font.Light
@@ -372,6 +375,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qmHome.dateText
                 color: qmHome.colMuted
+                style: (qmHome.hasWallpaper && !qmHome.wallpaperDimOn) ? Text.Raised : Text.Normal
+                styleColor: "#99000000"
                 font.family: qmHome.family
                 font.pixelSize: 18 * qmHome.s
                 font.weight: Font.Normal
@@ -539,6 +544,8 @@ Item {
                 Text {
                     text: qmHome.activeDockItem ? (qmHome.activeDockItem.eyebrow || "FEATURED") : "HOME"
                     color: qmHome.stageTint
+                    style: (qmHome.hasWallpaper && !qmHome.wallpaperDimOn) ? Text.Raised : Text.Normal
+                    styleColor: "#AA000000"
                     font.family: qmHome.family
                     font.pixelSize: 15 * qmHome.s
                     font.weight: Font.Bold
@@ -573,6 +580,8 @@ Item {
             Text {
                 text: qmHome.activeDockItem ? (qmHome.activeDockItem.title || "") : ""
                 color: qmHome.colText
+                style: (qmHome.hasWallpaper && !qmHome.wallpaperDimOn) ? Text.Raised : Text.Normal
+                styleColor: "#B0000000"
                 font.family: qmHome.family
                 font.pixelSize: 80 * qmHome.s
                 font.weight: Font.DemiBold
@@ -580,7 +589,9 @@ Item {
 
             Text {
                 text: qmHome.activeDockItem ? (qmHome.activeDockItem.subtitle || "") : ""
-                color: qmHome.colMuted
+                color: (qmHome.hasWallpaper && !qmHome.wallpaperDimOn) ? "#E2E8F2" : qmHome.colMuted
+                style: (qmHome.hasWallpaper && !qmHome.wallpaperDimOn) ? Text.Raised : Text.Normal
+                styleColor: "#AA000000"
                 font.family: qmHome.family
                 font.pixelSize: 25 * qmHome.s
                 font.weight: Font.Normal
