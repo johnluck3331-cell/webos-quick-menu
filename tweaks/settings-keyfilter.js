@@ -9,30 +9,24 @@ var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_LG_HOME_ID = "com.webos.app.home";
 var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
 var QM_CFG_WALLPAPER = "quickmenu.wallpaper";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.1.0";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.1.0";
+var QM_CFG_CUSTOM_WALLPAPERS = "quickmenu.customWallpapers";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.0";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.0";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
 var QM_LAUNCH_TIMEOUT_MS = 1200;
 var QM_ROW_COUNT = 10; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: Obsidian Home default, 8: wallpaper, 9: footer (Screen off | LG Settings)
-var QM_WALLPAPER_IDS = ["aurora", "horizon", "alpine", "glass", "obsidian", "custom"];
-var QM_WALLPAPER_LABELS = {
-    aurora: "Aurora",
-    horizon: "Horizon",
-    alpine: "Alpine",
-    glass: "Liquid Glass",
-    obsidian: "Obsidian",
-    custom: "Custom"
-};
-var QM_WALLPAPER_URLS = {
-    aurora: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/aurora.jpg",
-    horizon: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/horizon.jpg",
-    alpine: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/alpine.jpg",
-    glass: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/glass.jpg",
-    obsidian: "",
-    custom: "file:///var/lib/webos-quick-menu/wallpapers/custom.jpg"
-};
+var QM_BUILTIN_WALLPAPERS = [
+    { id: "aurora", label: "Aurora", url: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/aurora.jpg" },
+    { id: "horizon", label: "Horizon", url: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/horizon.jpg" },
+    { id: "alpine", label: "Alpine", url: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/alpine.jpg" },
+    { id: "glass", label: "Liquid Glass", url: "file:///var/lib/webos-quick-menu/tweaks/wallpapers/glass.jpg" },
+    { id: "obsidian", label: "Obsidian", url: "" }
+];
+var QM_CUSTOM_SLOT = { id: "custom", label: "Custom", url: "file:///var/lib/webos-quick-menu/wallpapers/custom.jpg" };
+var qmCustomWallpapers = [];
+var qmWallpaperList = QM_BUILTIN_WALLPAPERS.concat([QM_CUSTOM_SLOT]);
 var QM_LG_ADDR = "08:ef:3b:13:ac:df";
 var QM_HAYLOU_ADDR = "00:00:00:00:16:36";
 
@@ -139,17 +133,62 @@ function qmIsLgSettingsVisible() {
     }
 }
 
+function qmRebuildWallpapers() {
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < QM_BUILTIN_WALLPAPERS.length; i++) {
+        out.push(QM_BUILTIN_WALLPAPERS[i]);
+        seen[QM_BUILTIN_WALLPAPERS[i].id] = true;
+    }
+    for (var j = 0; j < qmCustomWallpapers.length; j++) {
+        var c = qmCustomWallpapers[j];
+        if (!c || !c.id || !c.url || seen[c.id]) continue;
+        out.push({ id: String(c.id), label: String(c.label || c.id), url: String(c.url) });
+        seen[c.id] = true;
+    }
+    if (!seen.custom) out.push(QM_CUSTOM_SLOT);
+    qmWallpaperList = out;
+}
+
+function qmFindWallpaper(id) {
+    for (var i = 0; i < qmWallpaperList.length; i++) {
+        if (qmWallpaperList[i].id === id) return qmWallpaperList[i];
+    }
+    return null;
+}
+
+function qmFindWallpaperIndex(id) {
+    for (var i = 0; i < qmWallpaperList.length; i++) {
+        if (qmWallpaperList[i].id === id) return i;
+    }
+    return 0;
+}
+
 function qmWallpaperUrlFor(id) {
-    if (QM_WALLPAPER_URLS.hasOwnProperty(id)) return QM_WALLPAPER_URLS[id];
-    return QM_WALLPAPER_URLS.aurora;
+    var w = qmFindWallpaper(id);
+    return w ? w.url : QM_BUILTIN_WALLPAPERS[0].url;
+}
+
+function qmWallpaperLabelFor(id) {
+    var w = qmFindWallpaper(id);
+    return w ? w.label : QM_BUILTIN_WALLPAPERS[0].label;
 }
 
 function qmOnConfigChanged(r) {
     try {
         var cfg = r && r.configs ? r.configs : null;
         if (!cfg) return;
-        if (typeof cfg[QM_CFG_WALLPAPER] === "string" && QM_WALLPAPER_IDS.indexOf(cfg[QM_CFG_WALLPAPER]) >= 0) {
+        var wpDirty = false;
+        if (Object.prototype.toString.call(cfg[QM_CFG_CUSTOM_WALLPAPERS]) === "[object Array]") {
+            qmCustomWallpapers = cfg[QM_CFG_CUSTOM_WALLPAPERS];
+            qmRebuildWallpapers();
+            wpDirty = true;
+        }
+        if (typeof cfg[QM_CFG_WALLPAPER] === "string" && qmFindWallpaper(cfg[QM_CFG_WALLPAPER])) {
             qmWallpaper = cfg[QM_CFG_WALLPAPER];
+            wpDirty = true;
+        }
+        if (wpDirty) {
             if (qmHomeUI) { try { qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper); } catch (e) {} }
             if (qmUI) { try { qmSyncUI(); } catch (e) {} }
         }
@@ -230,7 +269,7 @@ function qmOnPowerChanged(r) {
 }
 
 function init() {
-    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER], subscribe: true }, qmOnConfigChanged);
+    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY, QM_CFG_WALLPAPER, QM_CFG_CUSTOM_WALLPAPERS], subscribe: true }, qmOnConfigChanged);
     qmLunaSub("com.webos.applicationManager", "/getForegroundAppInfo", { subscribe: true }, qmOnForegroundChanged);
     qmLunaSub("com.webos.service.tvpower", "/power/getPowerState", { subscribe: true }, qmOnPowerChanged);
 }
@@ -617,10 +656,10 @@ function qmSyncUI() {
         qmUI.sleepPrev = ti > 0;
         qmUI.sleepNext = ti >= 0 && ti < qmSleepModes.length - 1;
         qmUI.defaultHomeOn = qmHomeOnly;
-        var wi = QM_WALLPAPER_IDS.indexOf(qmWallpaper);
-        qmUI.wallpaperLabel = QM_WALLPAPER_LABELS[qmWallpaper] || "Aurora";
-        qmUI.wallpaperPrev = wi > 0;
-        qmUI.wallpaperNext = wi >= 0 && wi < QM_WALLPAPER_IDS.length - 1;
+        var wi = qmFindWallpaperIndex(qmWallpaper);
+        qmUI.wallpaperLabel = qmWallpaperLabelFor(qmWallpaper);
+        qmUI.wallpaperPrev = qmWallpaperList.length > 1;
+        qmUI.wallpaperNext = qmWallpaperList.length > 1;
         if (qmHomeIsOpen()) qmSyncHomeUI();
     } catch (e) {
         console.warn("quick-menu sync: " + e);
@@ -901,22 +940,31 @@ function qmRowCols(row) {
 }
 
 function qmSetWallpaper(nextId) {
-    if (!nextId || QM_WALLPAPER_IDS.indexOf(nextId) < 0) return;
-    qmWallpaper = nextId;
+    var w = qmFindWallpaper(nextId);
+    if (!w) return;
+    qmWallpaper = w.id;
     var configs = {};
     configs[QM_CFG_WALLPAPER] = qmWallpaper;
     qmLuna("com.webos.service.config", "/setConfigs", { configs: configs });
+    var idx = qmFindWallpaperIndex(qmWallpaper) + 1;
     var note = qmWallpaper === "custom"
         ? "Custom: drop /var/lib/webos-quick-menu/wallpapers/custom.jpg"
-        : ("Wallpaper: " + (QM_WALLPAPER_LABELS[qmWallpaper] || qmWallpaper));
+        : ("Wallpaper: " + w.label + " (" + idx + "/" + qmWallpaperList.length + ")");
     if (qmUI) qmUI.statusNote = note;
     if (qmHomeUI) {
         try {
-            qmHomeUI.wallpaperUrl = qmWallpaperUrlFor(qmWallpaper);
+            qmHomeUI.wallpaperUrl = w.url;
             if (qmHomeUI.open) qmHomeUI.statusNote = note;
         } catch (e) {}
     }
     qmSyncUI();
+}
+
+function qmStepWallpaper(delta) {
+    if (!qmWallpaperList.length) return;
+    var i = qmFindWallpaperIndex(qmWallpaper);
+    var next = (i + delta + qmWallpaperList.length) % qmWallpaperList.length;
+    qmSetWallpaper(qmWallpaperList[next].id);
 }
 
 function qmSetHomeOnly(wantOn) {
@@ -961,8 +1009,7 @@ function qmStepRow(row, delta) {
     } else if (row === 7) {
         qmSetHomeOnly(delta > 0);
     } else if (row === 8) {
-        var nw = qmCycle(QM_WALLPAPER_IDS, qmWallpaper, delta);
-        if (nw !== qmWallpaper) qmSetWallpaper(nw);
+        qmStepWallpaper(delta);
     } else if (row === 9) {
         if (!qmUI) return;
         qmUI.focusCol = (qmUI.focusCol + delta + 2) % 2;
@@ -1028,7 +1075,7 @@ function qmActivateRow(row, col) {
     } else if (row === 7) {
         qmSetHomeOnly(!qmHomeOnly);
     } else if (row === 8) {
-        qmSetWallpaper(qmCycleWrap(QM_WALLPAPER_IDS, qmWallpaper));
+        qmStepWallpaper(1);
     } else if (row === 9) {
         if (c === 0) {
             qmClose();

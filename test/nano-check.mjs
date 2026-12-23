@@ -191,10 +191,10 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.1.0') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.2.0') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.1.0') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.2.0') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -585,6 +585,18 @@ mockFgApp = 'com.webos.app.home';
 kfBox.lunaCall.emit('com.webos.service.tvpower', '/power/getPowerState', { state: 'Active' });
 assert.equal(homeObj.open, true);
 assert.equal(homeObj.instantOff, false);
+
+// Dynamic customWallpapers list via configd + wrap-around stepping
+kfBox.lunaCall.emit('com.webos.service.config', '/getConfigs', {
+  configs: {
+    'quickmenu.customWallpapers': [
+      { id: 'alps', label: 'Alps', url: 'file:///var/lib/webos-quick-menu/wallpapers/alps.jpg' }
+    ],
+    'quickmenu.wallpaper': 'alps'
+  }
+});
+assert.equal(homeObj.wallpaperUrl, 'file:///var/lib/webos-quick-menu/wallpapers/alps.jpg');
+assert.equal(uiObj.wallpaperLabel, 'Alps');
 
 // Turning Row 7 OFF restores stock LG Home and closes Obsidian Home
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
