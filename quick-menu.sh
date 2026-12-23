@@ -31,8 +31,15 @@ case "$1" in
     unmount_legacy
     node "$REG" cleanup-legacy >/dev/null 2>&1 || true
     echo "$1 (native-qml)" ;;
+  home-only)
+    case "$2" in
+      on) node "$REG" home-only-on ;;
+      off) node "$REG" home-only-off ;;
+      status|"") node "$REG" home-only-status ;;
+      *) echo "usage: $0 home-only on|off|status"; exit 1 ;;
+    esac ;;
   status)
     KF=$(node "$REG" status 2>/dev/null)
     echo "$KF (native-qml)" ;;
-  *) echo "usage: $0 on|off|reload|status|remove"; exit 1 ;;
+  *) echo "usage: $0 on|off|reload|home-only|status|remove"; exit 1 ;;
 esac

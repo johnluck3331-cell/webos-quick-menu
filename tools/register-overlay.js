@@ -21,6 +21,7 @@ var HOME_QML_FILE = path.join(ROOT, 'tweaks/HomeScreenUI.qml');
 var FILTER_HANDLER = 'handleQuickMenuSettingsKey';
 var FILTER_MD5 = path.join(ROOT, 'state/keyfilter.md5');
 var CONFIG_KEY = 'com.webos.surfacemanager.keyFilters';
+var HOME_ONLY_KEY = 'quickmenu.homeOnly';
 
 function luna(uri, params) {
   var out = cp.execFileSync('luna-send', ['-w', '6000', '-n', '1', 'luna://' + uri, JSON.stringify(params || {})], {
@@ -92,7 +93,25 @@ function keyfilterOn() {
   return had ? 'reloaded' : 'added';
 }
 
+function setHomeOnly(val) {
+  var configs = {};
+  configs[HOME_ONLY_KEY] = !!val;
+  var r = luna('com.webos.service.config/setConfigs', { configs: configs });
+  if (!r || !r.returnValue) throw new Error('setConfigs failed for ' + HOME_ONLY_KEY);
+  return !!val;
+}
+
+function getHomeOnly() {
+  try {
+    var r = luna('com.webos.service.config/getConfigs', { configNames: [HOME_ONLY_KEY] });
+    return !!(r && r.configs && r.configs[HOME_ONLY_KEY] === true);
+  } catch (e) {
+    return false;
+  }
+}
+
 function keyfilterOff() {
+  try { setHomeOnly(false); } catch (e) {}
   var list = readChain();
   var rest = list.filter(function (e) { return !isOurs(e); });
   if (rest.length === list.length) return 'absent';
@@ -139,11 +158,19 @@ try {
     console.log('keyfilter: ' + keyfilterOff());
   } else if (cmd === 'cleanup-legacy') {
     console.log('legacy: ' + cleanupLegacy());
+  } else if (cmd === 'home-only-on') {
+    setHomeOnly(true);
+    console.log('home-only=on');
+  } else if (cmd === 'home-only-off') {
+    setHomeOnly(false);
+    console.log('home-only=off');
+  } else if (cmd === 'home-only-status') {
+    console.log('home-only=' + (getHomeOnly() ? 'on' : 'off'));
   } else if (cmd === 'status') {
     var hasKf = readChain().some(isOurs);
-    console.log('keyfilter=' + (hasKf ? 'on' : 'off'));
+    console.log('keyfilter=' + (hasKf ? 'on' : 'off') + ' home-only=' + (getHomeOnly() ? 'on' : 'off'));
   } else {
-    console.error('usage: register-overlay.js keyfilter-on|keyfilter-off|cleanup-legacy|status');
+    console.error('usage: register-overlay.js keyfilter-on|keyfilter-off|home-only-on|home-only-off|home-only-status|cleanup-legacy|status');
     process.exit(1);
   }
 } catch (e) {

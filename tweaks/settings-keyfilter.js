@@ -7,11 +7,12 @@
 
 var QM_LG_SETTINGS_ID = "com.palm.app.settings";
 var QM_LG_HOME_ID = "com.webos.app.home";
+var QM_CFG_HOME_ONLY = "quickmenu.homeOnly";
 var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml";
 var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 6;
-var QM_ROW_COUNT = 8; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: footer (Screen off | LG Settings)
+var QM_ROW_COUNT = 9; // 0: inputs, 1: backlight, 2: picture, 3: dimming, 4: sound, 5: BT tiles (LG Sound | Haylou), 6: sleep, 7: Obsidian Home default, 8: footer (Screen off | LG Settings)
 var QM_LG_ADDR = "08:ef:3b:13:ac:df";
 var QM_HAYLOU_ADDR = "00:00:00:00:16:36";
 
@@ -27,6 +28,10 @@ var qmApps = [];
 var qmNetType = "";
 var qmResumeAppId = "";
 var qmResumeTitle = "";
+var qmHomeOnly = false;
+var qmAllowLgHomeOnce = false;
+var qmBootRetry = 0;
+var qmPowerState = "Active";
 
 var qmInputs = [
     { id: "HDMI_1", appId: "com.webos.app.hdmi1", label: "HDMI 1", signal: false, current: false },
@@ -85,6 +90,83 @@ function qmLuna(svc, method, obj, cb) {
     } catch (e) {
         console.warn("quick-menu luna " + svc + method + ": " + e);
     }
+}
+
+function qmLunaSub(svc, method, obj, cb) {
+    try {
+        if (typeof lunaCall === "undefined" || !lunaCall || typeof lunaCall.subscribe !== "function") return;
+        lunaCall.subscribe(svc, method, JSON.stringify(obj || {}), function (raw) {
+            if (cb) cb(qmParse(raw));
+        }, true);
+    } catch (e) {
+        console.warn("quick-menu lunaSub " + svc + method + ": " + e);
+    }
+}
+
+function qmIsLgSettingsVisible() {
+    try {
+        return typeof overlayView !== "undefined" && !!overlayView && !!overlayView.visible && overlayView.appId === QM_LG_SETTINGS_ID;
+    } catch (e) {
+        return false;
+    }
+}
+
+function qmOnConfigChanged(r) {
+    try {
+        var cfg = r && r.configs ? r.configs : null;
+        if (!cfg || typeof cfg[QM_CFG_HOME_ONLY] !== "boolean") return;
+        qmHomeOnly = !!cfg[QM_CFG_HOME_ONLY];
+        if (qmUI) { try { qmUI.defaultHomeOn = qmHomeOnly; } catch (e) {} }
+        if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
+            qmHomeOpen(true);
+        } else if (!qmHomeOnly && qmHomeIsOpen() && qmFgApp === QM_LG_HOME_ID) {
+            qmHomeClose();
+        }
+    } catch (e) {
+        console.warn("quick-menu cfg: " + e);
+    }
+}
+
+function qmOnForegroundChanged(r) {
+    try {
+        if (!r || !r.appId) return;
+        var next = String(r.appId);
+        qmFgApp = next;
+        for (var i = 0; i < qmInputs.length; i++) {
+            qmInputs[i].current = qmInputs[i].appId === qmFgApp;
+        }
+        if (next === QM_LG_HOME_ID) {
+            if (qmHomeOnly && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
+                qmHomeOpen(true);
+            }
+        } else {
+            qmAllowLgHomeOnce = false;
+            if (qmHomeIsOpen()) qmHomeClose();
+        }
+        if (qmIsOpen()) qmSyncUI();
+        else if (qmHomeIsOpen()) qmSyncHomeUI();
+    } catch (e) {
+        console.warn("quick-menu fg: " + e);
+    }
+}
+
+function qmOnPowerChanged(r) {
+    try {
+        if (!r || !r.state) return;
+        var prev = qmPowerState;
+        qmPowerState = String(r.state);
+        if (qmPowerState === "Active" && prev !== "Active" && qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
+            qmHomeOpen(true);
+        }
+    } catch (e) {
+        console.warn("quick-menu power: " + e);
+    }
+}
+
+function init() {
+    qmLunaSub("com.webos.service.config", "/getConfigs", { configNames: [QM_CFG_HOME_ONLY], subscribe: true }, qmOnConfigChanged);
+    qmLunaSub("com.webos.applicationManager", "/getForegroundAppInfo", { subscribe: true }, qmOnForegroundChanged);
+    qmLunaSub("com.webos.service.tvpower", "/power/getPowerState", { subscribe: true }, qmOnPowerChanged);
 }
 
 function qmFormatPic(v) {
@@ -329,6 +411,7 @@ function qmSyncUI() {
         qmUI.sleepLabel = qmFormatSleep(qmSleepMode);
         qmUI.sleepPrev = ti > 0;
         qmUI.sleepNext = ti >= 0 && ti < qmSleepModes.length - 1;
+        qmUI.defaultHomeOn = qmHomeOnly;
         if (qmHomeIsOpen()) qmSyncHomeUI();
     } catch (e) {
         console.warn("quick-menu sync: " + e);
@@ -599,8 +682,26 @@ function qmCycleWrap(list, cur) {
 
 function qmRowCols(row) {
     if (row === 0) return qmInputs.length;
-    if (row === 5 || row === 7) return 2;
+    if (row === 5 || row === 8) return 2;
     return 1;
+}
+
+function qmSetHomeOnly(wantOn) {
+    qmHomeOnly = !!wantOn;
+    qmAllowLgHomeOnce = false;
+    var configs = {};
+    configs[QM_CFG_HOME_ONLY] = qmHomeOnly;
+    qmLuna("com.webos.service.config", "/setConfigs", { configs: configs });
+    var note = qmHomeOnly ? "Obsidian Home set as default" : "Stock LG Home restored";
+    if (qmUI) qmUI.statusNote = note;
+    if (qmHomeUI && qmHomeUI.open) qmHomeUI.statusNote = note;
+    qmSyncUI();
+    if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID) {
+        qmHomeOpen(true);
+        if (qmHomeUI) { try { qmHomeUI.dimmed = qmIsOpen(); } catch (e) {} }
+    } else if (!qmHomeOnly && qmHomeIsOpen() && qmFgApp === QM_LG_HOME_ID) {
+        qmHomeClose();
+    }
 }
 
 function qmStepRow(row, delta) {
@@ -625,6 +726,8 @@ function qmStepRow(row, delta) {
         var nt = qmCycle(qmSleepModes, qmSleepMode, delta);
         if (nt !== qmSleepMode) { qmSleepMode = nt; qmSyncUI(); qmSetSetting("time", "sleepTimer", nt, false); }
     } else if (row === 7) {
+        qmSetHomeOnly(delta > 0);
+    } else if (row === 8) {
         if (!qmUI) return;
         qmUI.focusCol = (qmUI.focusCol + delta + 2) % 2;
     }
@@ -655,6 +758,7 @@ function qmOpenLgSettings() {
 }
 
 function qmOpenLgHome() {
+    qmAllowLgHomeOnce = true;
     qmClose();
     qmHomeClose();
     try {
@@ -684,6 +788,8 @@ function qmActivateRow(row, col) {
         var nt = qmCycleWrap(qmSleepModes, qmSleepMode);
         if (nt !== qmSleepMode) { qmSleepMode = nt; qmSyncUI(); qmSetSetting("time", "sleepTimer", nt, false); }
     } else if (row === 7) {
+        qmSetHomeOnly(!qmHomeOnly);
+    } else if (row === 8) {
         if (c === 0) {
             qmClose();
             qmHomeClose();
@@ -797,12 +903,24 @@ function qmEnsureHomeUI() {
     }
 }
 
-function qmHomeOpen() {
+function qmHomeOpen(isAuto) {
     var ui = qmEnsureHomeUI();
     if (!ui) {
+        if (isAuto) {
+            if (qmBootRetry < 6 && typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
+                qmBootRetry++;
+                genericTimer.set(1000, function () {
+                    if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID && !qmAllowLgHomeOnce && !qmIsLgSettingsVisible()) {
+                        qmHomeOpen(true);
+                    }
+                });
+            }
+            return;
+        }
         qmOpenLgHome();
         return;
     }
+    qmBootRetry = 0;
     ui.focusZone = 0;
     ui.focusIndex = 0;
     ui.gridRowOffset = 0;
@@ -1002,7 +1120,21 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
                 return KeyPolicy.Accepted;
             }
             if (qmIsOpen()) qmClose();
-            qmHomeToggle();
+            qmAllowLgHomeOnce = false;
+            if (qmHomeIsOpen()) {
+                if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID) {
+                    qmHomeUI.focusZone = 0;
+                    qmHomeUI.focusIndex = 0;
+                    qmHomeUI.gridRowOffset = 0;
+                    qmRefreshAll();
+                    qmRefreshApps();
+                    qmRefreshNetwork();
+                } else {
+                    qmHomeClose();
+                }
+            } else {
+                qmHomeOpen(false);
+            }
             return KeyPolicy.Accepted;
         }
 
@@ -1091,7 +1223,9 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
         if (isBack) {
             if (pressed) {
                 qmSwallowKey = key;
-                qmHomeClose();
+                if (!(qmHomeOnly && qmFgApp === QM_LG_HOME_ID)) {
+                    qmHomeClose();
+                }
             }
             return KeyPolicy.Accepted;
         }

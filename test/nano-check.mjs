@@ -100,6 +100,7 @@ const lunaCalls = [];
 const launched = [];
 const timers = new Map();
 let nextTimerId = 1;
+let mockFgApp = 'com.tube2027.webos';
 const uiObj = {
   objectName: 'quickMenuOverlay',
   open: false,
@@ -123,6 +124,7 @@ const uiObj = {
   sleepLabel: '',
   sleepPrev: false,
   sleepNext: false,
+  defaultHomeOn: false,
   statusNote: '',
   callbacks: {},
   bumpIdle() {},
@@ -194,12 +196,20 @@ const kfBox = {
     cancel(id) { timers.delete(id); }
   },
   lunaCall: {
+    subs: new Map(),
+    emit(svc, method, obj) {
+      const fn = this.subs.get(svc + method);
+      if (fn) fn(JSON.stringify(obj));
+    },
+    subscribe(svc, method, payloadStr, cb) {
+      this.subs.set(svc + method, cb);
+    },
     send(svc, method, payloadStr, cb) {
       const p = JSON.parse(payloadStr || '{}');
       lunaCalls.push({ svc, method, p });
       if (!cb) return;
       if (svc === 'com.webos.applicationManager' && method === '/getForegroundAppInfo') {
-        cb(JSON.stringify({ returnValue: true, appId: 'com.tube2027.webos' }));
+        cb(JSON.stringify({ returnValue: true, appId: mockFgApp }));
       } else if (svc === 'com.webos.service.eim' && method === '/getAllInputStatus') {
         cb(JSON.stringify({
           returnValue: true,
@@ -330,8 +340,8 @@ uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.sleepLabel, '30 min');
 
-// Footer (Row 7): col 0 = Screen off, col 1 = LG Settings
-uiObj.focusRow = 7;
+// Footer (Row 8): col 0 = Screen off, col 1 = LG Settings
+uiObj.focusRow = 8;
 uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Right, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.focusCol, 1);
@@ -339,11 +349,11 @@ assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
 assert(launched.includes('com.palm.app.settings'));
 assert.equal(uiObj.open, false);
 
-// Re-open, activate Screen off (Row 7 col 0) -> closes menu and queues turnOffScreen
+// Re-open, activate Screen off (Row 8 col 0) -> closes menu and queues turnOffScreen
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
 assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.open, true);
-uiObj.focusRow = 7;
+uiObj.focusRow = 8;
 uiObj.focusCol = 0;
 assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
 assert.equal(uiObj.open, false);
@@ -432,6 +442,64 @@ assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
 for (const t of [...timers.values()]) { if (t.ms === 600) t.fn(); }
 assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
 assert(launched.includes('com.webos.app.home'));
+
+// init() subscriptions + Obsidian Home as default (quickmenu.homeOnly)
+assert.equal(typeof kfBox.init, 'function');
+kfBox.init();
+assert(kfBox.lunaCall.subs.has('com.webos.service.config/getConfigs'));
+assert(kfBox.lunaCall.subs.has('com.webos.applicationManager/getForegroundAppInfo'));
+assert(kfBox.lunaCall.subs.has('com.webos.service.tvpower/power/getPowerState'));
+
+// Toggle Row 7 (Obsidian Home) ON from Quick Menu -> persists quickmenu.homeOnly = true
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, true);
+uiObj.focusRow = 7;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.defaultHomeOn, true);
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.homeOnly'] === true));
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+
+// With homeOnly=true, transitioning to com.webos.app.home auto-opens Obsidian Home
+homeObj.open = false;
+mockFgApp = 'com.webos.app.home';
+kfBox.lunaCall.emit('com.webos.applicationManager', '/getForegroundAppInfo', { appId: mockFgApp });
+assert.equal(homeObj.open, true);
+
+// Back on Obsidian Home when LG Home is underneath keeps Obsidian Home open
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, true);
+
+// Hold Home (>=600ms) temporarily allows stock LG Home without immediately re-covering it
+timers.clear();
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
+for (const t of [...timers.values()]) { if (t.ms === 600) t.fn(); }
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, false);
+kfBox.lunaCall.emit('com.webos.applicationManager', '/getForegroundAppInfo', { appId: mockFgApp });
+assert.equal(homeObj.open, false);
+
+// Launching an app resets qmAllowLgHomeOnce and keeps Obsidian Home closed
+mockFgApp = 'com.tube2027.webos';
+kfBox.lunaCall.emit('com.webos.applicationManager', '/getForegroundAppInfo', { appId: mockFgApp });
+assert.equal(homeObj.open, false);
+// Next transition to com.webos.app.home auto-opens Obsidian Home again
+mockFgApp = 'com.webos.app.home';
+kfBox.lunaCall.emit('com.webos.applicationManager', '/getForegroundAppInfo', { appId: mockFgApp });
+assert.equal(homeObj.open, true);
+
+// Turning Row 7 OFF restores stock LG Home and closes Obsidian Home
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Settings, false), kfBox.KeyPolicy.Accepted);
+uiObj.focusRow = 7;
+uiObj.focusCol = 0;
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.defaultHomeOn, false);
+assert.equal(homeObj.open, false);
+assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.homeOnly'] === false));
 
 // 4. Verify shell scripts, keyfilter JS, and QML have LF line endings
 for (const f of [

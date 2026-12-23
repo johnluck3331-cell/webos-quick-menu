@@ -38,6 +38,7 @@ Item {
     property string sleepLabel: "Off"
     property bool sleepPrev: false
     property bool sleepNext: true
+    property bool defaultHomeOn: false
     property string statusNote: ""
 
     // Obsidian & Glacier Blue palette
@@ -283,6 +284,24 @@ Item {
                         ctx.lineTo(cx + Math.cos(a) * w * 0.40, cy + Math.sin(a) * h * 0.40)
                         ctx.stroke()
                     }
+                } else if (g === "home") {
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.16, h * 0.50)
+                    ctx.lineTo(cx, h * 0.20)
+                    ctx.lineTo(w * 0.84, h * 0.50)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.25, h * 0.47)
+                    ctx.lineTo(w * 0.25, h * 0.80)
+                    ctx.lineTo(w * 0.75, h * 0.80)
+                    ctx.lineTo(w * 0.75, h * 0.47)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.44, h * 0.80)
+                    ctx.lineTo(w * 0.44, h * 0.58)
+                    ctx.lineTo(w * 0.56, h * 0.58)
+                    ctx.lineTo(w * 0.56, h * 0.80)
+                    ctx.stroke()
                 }
             }
         }
@@ -304,9 +323,9 @@ Item {
     Rectangle {
         id: panel
         x: (qm.open ? 28 : -28) * qm.s
-        y: 56 * qm.s
+        y: 26 * qm.s
         width: 508 * qm.s
-        height: 968 * qm.s
+        height: 1028 * qm.s
         radius: 30 * qm.s
         border.width: Math.max(1, Math.round(1.5 * qm.s))
         border.color: "#2B374D"
@@ -342,9 +361,9 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 22 * qm.s
             anchors.rightMargin: 22 * qm.s
-            anchors.topMargin: 22 * qm.s
-            anchors.bottomMargin: 20 * qm.s
-            spacing: 14 * qm.s
+            anchors.topMargin: 20 * qm.s
+            anchors.bottomMargin: 16 * qm.s
+            spacing: 11 * qm.s
 
             // Header — Clock + Live Audio & Context Pills
             Item {
@@ -1131,7 +1150,7 @@ Item {
                     property bool isFocused: qm.focusRow === 6
                     property bool isActive: qm.sleepLabel !== "Off"
                     width: parent.width
-                    height: 66 * qm.s
+                    height: 60 * qm.s
                     radius: 20 * qm.s
                     color: isFocused ? qm.colFocus : qm.colCard
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
@@ -1192,19 +1211,87 @@ Item {
                     }
                 }
 
-                Item { width: parent.width; height: 2 * qm.s }
+                // Row 7 — Obsidian Home (default Home toggle)
+                Rectangle {
+                    id: homeDefRow
+                    property bool isFocused: qm.focusRow === 7
+                    width: parent.width
+                    height: 60 * qm.s
+                    radius: 20 * qm.s
+                    color: qm.defaultHomeOn ? (isFocused ? "#213A61" : qm.colActiveBg) : (isFocused ? qm.colFocus : qm.colCard)
+                    border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                    border.color: isFocused ? qm.colFocusBorder : (qm.defaultHomeOn ? qm.colAccent : qm.colCardBorder)
+                    antialiasing: true
+                    Behavior on color { ColorAnimation { duration: 90 } }
+                    Behavior on border.color { ColorAnimation { duration: 90 } }
 
-                // Row 7 — 2-Column Footer Action Dock
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; enabled: qm.open
+                        onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 7, 0) }
+                        onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 7, 0); qm.cb("onActivate", 7, 0) }
+                    }
+
+                    Row {
+                        anchors.left: parent.left; anchors.leftMargin: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12 * qm.s
+                        Loader {
+                            width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent: glyphComp
+                            onLoaded: {
+                                item.glyph = "home"
+                                item.iconColor = Qt.binding(function () {
+                                    return (qm.defaultHomeOn || homeDefRow.isFocused) ? qm.colAccentBright : qm.colMuted
+                                })
+                            }
+                        }
+                        Text {
+                            text: "Obsidian Home"; color: qm.colText; font.family: qm.family
+                            font.pixelSize: 22 * qm.s; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Row {
+                        anchors.right: parent.right; anchors.rightMargin: 18 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10 * qm.s
+
+                        Text {
+                            text: qm.defaultHomeOn ? "Default" : "Off"
+                            color: qm.defaultHomeOn ? "#DCEEFF" : qm.colMuted
+                            font.family: qm.family; font.pixelSize: 18 * qm.s; font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Rectangle {
+                            width: 48 * qm.s; height: 26 * qm.s; radius: 13 * qm.s
+                            color: qm.defaultHomeOn ? qm.colAccent : "#182132"
+                            border.width: Math.max(1, qm.s)
+                            border.color: qm.defaultHomeOn ? "#8CC6FF" : "#2D3B55"
+                            anchors.verticalCenter: parent.verticalCenter
+                            antialiasing: true
+
+                            Rectangle {
+                                width: 18 * qm.s; height: 18 * qm.s; radius: 9 * qm.s
+                                y: 4 * qm.s
+                                x: (qm.defaultHomeOn ? 26 : 4) * qm.s
+                                color: qm.defaultHomeOn ? "#08101E" : "#9AA8C0"
+                                antialiasing: true
+                                Behavior on x { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                    }
+                }
+
+                // Row 8 — 2-Column Footer Action Dock
                 Row {
                     id: footerRow
                     width: parent.width
-                    height: 68 * qm.s
+                    height: 64 * qm.s
                     spacing: 10 * qm.s
 
                     // Col 0 — Screen off
                     Rectangle {
                         id: screenOffBtn
-                        property bool isFocused: qm.focusRow === 7 && qm.focusCol === 0
+                        property bool isFocused: qm.focusRow === 8 && qm.focusCol === 0
                         width: (footerRow.width - 10 * qm.s) / 2
                         height: footerRow.height
                         radius: 20 * qm.s
@@ -1216,8 +1303,8 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
-                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 7, 0) }
-                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 7, 0); qm.cb("onActivate", 7, 0) }
+                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0) }
+                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 0); qm.cb("onActivate", 8, 0) }
                         }
 
                         Row {
@@ -1241,7 +1328,7 @@ Item {
                     // Col 1 — LG Settings
                     Rectangle {
                         id: settingsBtn
-                        property bool isFocused: qm.focusRow === 7 && qm.focusCol === 1
+                        property bool isFocused: qm.focusRow === 8 && qm.focusCol === 1
                         width: (footerRow.width - 10 * qm.s) / 2
                         height: footerRow.height
                         radius: 20 * qm.s
@@ -1253,8 +1340,8 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
-                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 7, 1) }
-                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 7, 1); qm.cb("onActivate", 7, 1) }
+                            onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 1) }
+                            onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 8, 1); qm.cb("onActivate", 8, 1) }
                         }
 
                         Row {
