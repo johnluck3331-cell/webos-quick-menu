@@ -17,6 +17,7 @@ var LEGACY_PERM_APP = '/var/luna-service2-dev/client-permissions.d/' + LEGACY_AP
 var LEGACY_PERM_ROOT = '/var/luna-service2-dev/client-permissions.d/' + LEGACY_APP_ID + '.root.json';
 var FILTER_FILE = path.join(ROOT, 'tweaks/settings-keyfilter.js');
 var QML_FILE = path.join(ROOT, 'tweaks/QuickMenuUI.qml');
+var HOME_QML_FILE = path.join(ROOT, 'tweaks/HomeScreenUI.qml');
 var FILTER_HANDLER = 'handleQuickMenuSettingsKey';
 var FILTER_MD5 = path.join(ROOT, 'state/keyfilter.md5');
 var CONFIG_KEY = 'com.webos.surfacemanager.keyFilters';
@@ -53,12 +54,15 @@ function combinedHash() {
   h.update(fs.readFileSync(FILTER_FILE));
   h.update('\n---\n');
   h.update(fs.readFileSync(QML_FILE));
+  h.update('\n---\n');
+  h.update(fs.readFileSync(HOME_QML_FILE));
   return h.digest('hex');
 }
 
 function keyfilterOn() {
   if (!fs.existsSync(FILTER_FILE)) throw new Error('missing ' + FILTER_FILE);
   if (!fs.existsSync(QML_FILE)) throw new Error('missing ' + QML_FILE);
+  if (!fs.existsSync(HOME_QML_FILE)) throw new Error('missing ' + HOME_QML_FILE);
   var hash = combinedHash();
   var prev = '';
   try { prev = fs.readFileSync(FILTER_MD5, 'utf8').trim(); } catch (e) {}

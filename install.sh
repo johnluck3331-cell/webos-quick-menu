@@ -67,7 +67,7 @@ case "$1" in
         all|no-glasshouse) PARTS="menu splash banner"; if [ $a = all ] && [ -f $G/lib/home.js ]; then PARTS="$PARTS home"; else PARTS="$PARTS alone"; fi ;;
         menu|home|splash|banner) PARTS="$PARTS $a" ;; *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 1 ;; esac; done
     [ -n "$PARTS" ] || PARTS=menu
-    [ -s "$HERE/tweaks/settings-keyfilter.js" ] && [ -s "$HERE/tweaks/QuickMenuUI.qml" ] && [ -s "$HERE/quick-menu.sh" ] || { echo "the project is incomplete, download it again"; exit 1; }
+    [ -s "$HERE/tweaks/settings-keyfilter.js" ] && [ -s "$HERE/tweaks/QuickMenuUI.qml" ] && [ -s "$HERE/tweaks/HomeScreenUI.qml" ] && [ -s "$HERE/quick-menu.sh" ] || { echo "the project is incomplete, download it again"; exit 1; }
     case "$PARTS" in *home*) [ -f $G/lib/home.js ] || { echo "home needs Glasshouse, which is not installed"; exit 1; } ;; esac
     mkdir -p $ROOT/state $ROOT/splash
     if [ "$HERE" != $ROOT ]; then

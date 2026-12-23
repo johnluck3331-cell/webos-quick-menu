@@ -16,14 +16,14 @@ unmount_legacy() {
 
 case "$1" in
   on)
-    [ -s "$ROOT/tweaks/settings-keyfilter.js" ] && [ -s "$ROOT/tweaks/QuickMenuUI.qml" ] || { echo "tweaks folder incomplete"; exit 1; }
+    [ -s "$ROOT/tweaks/settings-keyfilter.js" ] && [ -s "$ROOT/tweaks/QuickMenuUI.qml" ] && [ -s "$ROOT/tweaks/HomeScreenUI.qml" ] || { echo "tweaks folder incomplete"; exit 1; }
     chmod -R a+rX "$ROOT/tweaks"
     unmount_legacy
     node "$REG" cleanup-legacy >/dev/null 2>&1 || true
     node "$REG" keyfilter-on >/dev/null 2>&1 || { echo "keyfilter failed"; exit 1; }
     echo "on (native-qml)" ;;
   reload)
-    [ -s "$ROOT/tweaks/settings-keyfilter.js" ] && [ -s "$ROOT/tweaks/QuickMenuUI.qml" ] || exit 0
+    [ -s "$ROOT/tweaks/settings-keyfilter.js" ] && [ -s "$ROOT/tweaks/QuickMenuUI.qml" ] && [ -s "$ROOT/tweaks/HomeScreenUI.qml" ] || exit 0
     chmod -R a+rX "$ROOT/tweaks"
     node "$REG" keyfilter-on >/dev/null 2>&1 || true ;;
   off|remove)

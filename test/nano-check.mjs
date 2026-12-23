@@ -85,14 +85,15 @@ for (const dir of ['app', 'tv-app', 'tools', 'glasshouse', 'logo-page', 'tweaks'
   }
 }
 
-// 2. Verify QtQuick 2.4 compatibility & zero heavy GPU effects in tweaks/QuickMenuUI.qml
-const qmlPath = path.join(ROOT, 'tweaks/QuickMenuUI.qml');
-const qmlSrc = fs.readFileSync(qmlPath, 'utf8');
-assert(qmlSrc.includes('import QtQuick 2.4'), 'QuickMenuUI.qml must import QtQuick 2.4');
-assert(!/import QtQuick 2\.(?:[5-9]|1\d)/.test(qmlSrc), 'QuickMenuUI.qml must not require QtQuick > 2.4');
-assert(!/font\.weight:\s*\d/.test(qmlSrc), 'QuickMenuUI.qml must use Font.* enum weights for QtQuick 2.4');
-assert(!/\b(TapHandler|HoverHandler|Shape)\b/.test(qmlSrc), 'QuickMenuUI.qml must not use QtQuick 2.12+ handlers');
-assert(!/QtGraphicalEffects|\b(DropShadow|FastBlur|GaussianBlur)\b/.test(qmlSrc), 'QuickMenuUI.qml must not use heavy QtGraphicalEffects / blur / DropShadow');
+// 2. Verify QtQuick 2.4 compatibility & zero heavy GPU effects in QML overlays
+for (const qmlRel of ['tweaks/QuickMenuUI.qml', 'tweaks/HomeScreenUI.qml']) {
+  const qmlSrc = fs.readFileSync(path.join(ROOT, qmlRel), 'utf8');
+  assert(qmlSrc.includes('import QtQuick 2.4'), `${qmlRel} must import QtQuick 2.4`);
+  assert(!/import QtQuick 2\.(?:[5-9]|1\d)/.test(qmlSrc), `${qmlRel} must not require QtQuick > 2.4`);
+  assert(!/font\.weight:\s*\d/.test(qmlSrc), `${qmlRel} must use Font.* enum weights for QtQuick 2.4`);
+  assert(!/\b(TapHandler|HoverHandler|Shape)\b/.test(qmlSrc), `${qmlRel} must not use QtQuick 2.12+ handlers`);
+  assert(!/QtGraphicalEffects|\b(DropShadow|FastBlur|GaussianBlur)\b/.test(qmlSrc), `${qmlRel} must not use heavy QtGraphicalEffects / blur / DropShadow`);
+}
 
 // 3. Unit-test tweaks/settings-keyfilter.js native controller in VM harness
 const lunaCalls = [];
@@ -128,6 +129,29 @@ const uiObj = {
   destroy() {}
 };
 
+const homeObj = {
+  objectName: 'quickMenuHomeOverlay',
+  open: false,
+  dimmed: false,
+  clockText: '',
+  dateText: '',
+  greetingText: '',
+  resumeAppId: '',
+  resumeTitle: '',
+  networkType: '',
+  lgSoundOn: false,
+  haylouOn: false,
+  inputs: [],
+  heroItems: [],
+  apps: [],
+  focusZone: 0,
+  focusIndex: 0,
+  gridRowOffset: 0,
+  statusNote: '',
+  callbacks: {},
+  destroy() {}
+};
+
 const kfBox = {
   console,
   KeyPolicy: { Accepted: 1, NextPolicy: 2 },
@@ -146,8 +170,13 @@ const kfBox = {
     Key_VolumeMute: 2011,
     Key_Super_L: 2012,
     createComponent(url) {
-      assert.equal(url, 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml');
-      return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml') {
+        return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
+      }
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml') {
+        return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
+      }
+      assert.fail('Unexpected QML URL: ' + url);
     }
   },
   views: { starfishVolume: { parent: { children: [] } } },
@@ -197,6 +226,30 @@ const kfBox = {
         cb(JSON.stringify({ returnValue: true, settings: { sleepTimer: 'off' } }));
       } else if (svc === 'com.webos.settingsservice' && method === '/getSystemSettingDesc' && p.category === 'time') {
         cb(JSON.stringify({ returnValue: true, results: [{ key: 'sleepTimer', values: { arrayExt: [{ value: 'off' }, { value: '30' }] } }] }));
+      } else if (svc === 'com.webos.applicationManager' && method === '/listLaunchPoints') {
+        cb(JSON.stringify({
+          returnValue: true,
+          launchPoints: [
+            { id: 'com.esfand.webos', title: 'Esfand', removable: true, largeIcon: '/esfand.png' },
+            { id: 'com.tube2027.webos', title: 'Tube 2027', removable: true, largeIcon: '/tube.png' },
+            { id: 'com.atube.webos', title: 'ATube', removable: true, largeIcon: '/atube.png' },
+            { id: 'com.wolfwire.webos', title: 'WolfWire VPN', removable: true, largeIcon: '/vpn.png' },
+            { id: 'com.webos.app.browser', title: 'Web Browser', removable: false, largeIcon: '/br.png' },
+            { id: 'com.webos.app.mediadiscovery', title: 'Media Player', removable: false, largeIcon: '/mp.png' },
+            { id: 'org.webosbrew.hbchannel', title: 'Homebrew Channel', removable: true, largeIcon: '/hb.png' },
+            { id: 'com.tvweb.dashboard', title: 'Glasshouse', removable: true, largeIcon: '/gh.png' },
+            { id: 'com.tvweb.home', title: 'Glasshouse Home', removable: true, largeIcon: '/ghh.png' },
+            { id: 'com.webos.app.home', title: 'LG Home', removable: false },
+            { id: 'com.webos.app.discovery', title: 'Apps', removable: false },
+            { id: 'com.webos.app.igallery', title: 'Art Gallery', removable: false },
+            { id: 'com.webos.app.homeconnect', title: 'Home Dashboard', removable: false },
+            { id: 'com.webos.app.sportsteamsettings', title: 'Sports Alert', removable: false },
+            { id: 'amazon.alexa.view', title: 'Amazon Alexa', removable: false },
+            { id: 'io.github.johnluck3331.quickmenu', title: 'Quick Menu', removable: true, largeIcon: '/qm.png' }
+          ]
+        }));
+      } else if (svc === 'com.webos.service.connectionmanager' && method === '/getstatus') {
+        cb(JSON.stringify({ returnValue: true, wifi: { state: 'connected' }, wired: { state: 'disconnected' } }));
       } else if (svc === 'com.webos.service.btaudiosrc' && method === '/getPairedDevices') {
         cb(JSON.stringify({
           returnValue: true,
@@ -315,6 +368,70 @@ assert(launched.includes('com.palm.app.settings'));
 uiObj.open = true;
 assert.equal(sendKey(kfBox.Qt.Key_Option, true), kfBox.KeyPolicy.NextPolicy);
 assert.equal(uiObj.open, false);
+
+// Short-press Home (Qt.Key_Super_L) opens Obsidian Horizon Home Screen
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, true);
+assert.equal(homeObj.focusZone, 0);
+assert.equal(homeObj.focusIndex, 0);
+assert.equal(homeObj.networkType, 'Wi-Fi');
+assert.equal(homeObj.resumeTitle, 'YouTube');
+assert(homeObj.heroItems.length === 4);
+assert.equal(homeObj.heroItems[0].id, 'com.esfand.webos');
+assert.equal(homeObj.heroItems[1].id, 'com.tube2027.webos');
+assert.equal(homeObj.heroItems[2].id, 'HDMI_3');
+assert(homeObj.apps.length >= 13);
+
+// Navigate Zone 0 -> Zone 1 (Inputs & Quick Controls) -> toggle BT directly from Home
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.focusZone, 1);
+homeObj.focusIndex = 4; // LG Sound
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.lgSoundOn, true);
+assert.equal(homeObj.haylouOn, false);
+
+// Open Quick Menu on top of Home from Zone 1 col 6
+homeObj.focusIndex = 6;
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, true);
+assert.equal(homeObj.open, true);
+assert.equal(homeObj.dimmed, true);
+
+// First Back closes Quick Menu ONLY (Home stays open and undims)
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+assert.equal(uiObj.open, false);
+assert.equal(homeObj.open, true);
+assert.equal(homeObj.dimmed, false);
+
+// Move down to Zone 2 (All Apps grid) and test scrolling past row 1
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.focusZone, 2);
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Down, true), kfBox.KeyPolicy.Accepted);
+assert(homeObj.gridRowOffset >= 1);
+
+// Second Back closes Home Screen and swallows matching key-up
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, true), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, false);
+assert.equal(sendKey(kfBox.WebOS.Key_webOS_Back, false), kfBox.KeyPolicy.Accepted);
+
+// Launching an app from Zone 0 closes Home and launches it
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, true);
+assert.equal(sendKey(kfBox.Qt.Key_Return, true), kfBox.KeyPolicy.Accepted);
+assert.equal(homeObj.open, false);
+assert(launched.includes('com.esfand.webos'));
+
+// Long-press Home (600ms) opens stock LG Home
+launched.length = 0;
+timers.clear();
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, true), kfBox.KeyPolicy.Accepted);
+for (const t of [...timers.values()]) { if (t.ms === 600) t.fn(); }
+assert.equal(sendKey(kfBox.Qt.Key_Super_L, false), kfBox.KeyPolicy.Accepted);
+assert(launched.includes('com.webos.app.home'));
 
 // 4. Verify shell scripts, keyfilter JS, and QML have LF line endings
 for (const f of [
