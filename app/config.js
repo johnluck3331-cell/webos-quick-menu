@@ -12,6 +12,8 @@ window.MENU_CONFIG = {
     var presets = this.presets;
     return Object.keys(presets).filter(function (k) { return presets[k].match.test(name || ''); })[0] || '';
   },
+  // Dedicated LG Bluetooth sound system control in Quick Menu (Off / Auto / On).
+  lgSound: { name: 'LG MINI(AC:DF)', address: '08:ef:3b:13:ac:df', match: /^LG\b/i },
   // On webOS 6.5 (75NANO913PA), PalmSystem.hide() leaves overlay windows capturing Home focus; closing on dismiss releases focus cleanly with 0 MB idle RAM.
   residency: 'close'
   // inputs: { HDMI_1: { name: 'Projector', logo: 'logos/box.svg', h: 48, hidden: false } },   // when there is no logo page

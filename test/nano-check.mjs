@@ -89,7 +89,11 @@ box.Labels.use('en');
 assert.equal(box.Labels.name('backlight'), 'Backlight');
 assert.equal(box.Labels.name('localDimming'), 'Local dimming');
 assert.equal(box.Labels.value('freesync', 'wide'), 'Wide');
+assert.equal(box.Labels.name('lgSound'), 'LG Sound');
+assert.equal(box.MENU_CONFIG.lgSound.address, '08:ef:3b:13:ac:df');
 assert.equal(box.MENU_CONFIG.recognise('XBOX Game Console'), 'xbox');
+const soundKeys = box.PAGES.find((p) => p.id === 'sound').rows.map((r) => r.k);
+assert(soundKeys.includes('lgSound'), 'Sound page must include lgSound');
 
 const pictureRows = box.PAGES.find((p) => p.id === 'picture').rows;
 const pictureKeys = pictureRows.map((r) => r.k);
@@ -122,7 +126,7 @@ assert.equal(!!ovInfo.handlesRelaunch, false);
 assert.equal(box.MENU_CONFIG.residency, 'close');
 
 // 3. Verify shell scripts and keyfilter JS have LF line endings
-for (const sh of [path.join(ROOT, 'install.sh'), path.join(ROOT, 'quick-menu.sh'), ...collect(path.join(ROOT, 'tweaks'), '.sh'), ...collect(path.join(ROOT, 'tweaks'), '.js')]) {
+for (const sh of [path.join(ROOT, 'install.sh'), path.join(ROOT, 'quick-menu.sh'), ...collect(path.join(ROOT, 'tools'), '.sh'), ...collect(path.join(ROOT, 'tweaks'), '.sh'), ...collect(path.join(ROOT, 'tweaks'), '.js')]) {
   const bytes = fs.readFileSync(sh);
   assert.equal(bytes.includes('\r'), false, `${path.relative(ROOT, sh)} must use LF line endings`);
 }

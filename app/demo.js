@@ -7,7 +7,7 @@
   var nets = [['Living room', 2], ['Living room', 3, 1], ['Neighbour', 2], ['Office', 2, 2], ['Cafe guest', 1, 0, true]].map(function (n) {
     return { networkInfo: { ssid: n[0], displayName: n[0], signalBars: n[1], profileId: n[2] || undefined, availableSecurityTypes: n[3] ? ['none'] : ['psk'] } };
   });
-  var speakers = [{ name: 'Bookshelf speakers', address: '00:00:00:00:00:01', state: 'disconnected', type: 'bt_audio' }, { name: 'Car', address: '00:00:00:00:00:09', state: 'disconnected', display: false }];
+  var speakers = [{ name: 'LG MINI(AC:DF)', address: '08:ef:3b:13:ac:df', state: 'connected', type: 'bt_audio', display: false }, { name: 'Bookshelf speakers', address: '00:00:00:00:00:01', state: 'disconnected', type: 'bt_audio' }];
   var demo = root.DEMO = { wifi: wifi, speakers: speakers, settings: S, calls: [], fg: 'com.webos.app.hdmi1', range: 'sdr', refuse: false, bars: 3, vrr: 'off', fps: 60, audio: 'AUDIO_CODEC_PCM', every: 1000,
     video: { sink: 'MAIN', connected: true, connectedSource: 'HDMI', width: 3840, height: 2160, frameRate: 60, videoInfo: { pixelEncoding: 'YCbCr444', hdrType: 'none', allmEnabled: 0 } } };
   root.demoCall = function (uri, p) {
@@ -45,6 +45,7 @@
     else if (method === 'setipv4') { wifi.method = p.method; if (p.address) wifi.ipAddress = p.address; }
     else if (method === 'setdns') wifi.dns1 = p.dns[0];
     else if (method === 'getPairedDevices') r.devices = speakers;
+    else if (method === 'getConnectedDevice') { var c = speakers.filter(function (d) { return d.state === 'connected'; })[0]; r = c ? { connected: true, name: c.name, type: c.type } : { connected: false }; }
     else if (/btaudiosrc\/(dis)?connect$/.test(uri)) speakers.forEach(function (d) { if (d.address === p.address) d.state = method + 'ed'; });
     else if (/videooutput/.test(uri)) r.video = [demo.video];
     else if (method === 'getSystemInfo') { r.modelName = '75NANO913PA'; r.firmwareVersion = '03.53.45'; r.sdkVersion = '6.5.3'; }

@@ -138,9 +138,20 @@
   var bt = {
     // On webOS 6.5 (75NANO913PA), paired bt_audio devices carry display:false — include audio devices explicitly.
     paired: function () { return call(BT + 'getPairedDevices').then(function (r) { return (r.devices || []).filter(function (d) { return d.display !== false || /^bt_(audio|speaker|soundbar)$/i.test(d.type || ''); }); }); },
+    connected: function () { return call(BT + 'getConnectedDevice').catch(function () { return { connected: false }; }); },
     search: function (each) { return listen(BT + 'startDiscovery', { subscribe: true }, function (r) { if (r.device && r.device.type === 'bt_audio') each(r.device); }); },
     connect: function (a) { return call(BT + 'connect', { address: a }); },
     disconnect: function (a) { return call(BT + 'disconnect', { address: a }); }
+  };
+  var lgSound = {
+    set: function (mode, addr) {
+      var mac = /^[0-9a-f:]{17}$/i.test(addr || '') ? addr : '08:ef:3b:13:ac:df';
+      var action = mode === 'off'
+        ? bt.disconnect(mac).catch(function () {}).then(function () { return set('sound', 'soundOutput', 'tv_speaker').catch(function () {}); })
+        : bt.connect(mac).catch(function () {});
+      var persist = call('org.webosbrew.hbchannel.service/exec', { command: 'sh /var/lib/webos-quick-menu/tools/lg-sound.sh ' + mode + ' ' + mac }).catch(function () {});
+      return Promise.all([action, persist]);
+    }
   };
   function onScreen(r) { return (r.video || []).filter(function (v) { return v.sink === 'MAIN' && v.connected; })[0] || null; }
   // What is on screen, and about the TV itself. Each part is optional: a TV may not answer one of them.
@@ -202,7 +213,7 @@
   }
 
   root.TV = {
-    net: net, bt: bt, about: about, live: live, watch: watch, clock: clock, resetPicture: resetPicture,
+    net: net, bt: bt, lgSound: lgSound, about: about, live: live, watch: watch, clock: clock, resetPicture: resetPicture,
     restart: function () {
       return call('com.webos.service.tvpower/power2/reboot', { reason: 'micomReset' }).catch(function () {
         return call('com.webos.service.tvpower/power/reboot', { reason: 'micomReset' });
