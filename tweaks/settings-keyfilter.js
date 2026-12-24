@@ -13,8 +13,8 @@ var QM_CFG_WALLPAPER_DIM = "quickmenu.wallpaperDim";
 var QM_CFG_CUSTOM_WALLPAPERS = "quickmenu.customWallpapers";
 var QM_CFG_VPN_CMD = "quickmenu.vpnCmd";
 var QM_CFG_VPN_STATUS = "quickmenu.vpnStatus";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.2";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.2";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.4.0";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.4.0";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
@@ -45,6 +45,7 @@ var qmLaunchingAppId = "";
 var qmSwallowKey = 0;
 var qmFgApp = "";
 var qmApps = [];
+var qmRunningApps = [];
 var qmDockItems = [];
 var qmAppsSig = "";
 var qmDockSig = "";
@@ -274,6 +275,7 @@ function qmHideForPowerOff() {
     if (qmHomeUI) {
         try {
             qmHomeUI.instantOff = true;
+            qmHomeUI.runningPanelOpen = false;
             qmHomeUI.open = false;
             qmHomeUI.dimmed = false;
         } catch (e) {}
@@ -790,6 +792,80 @@ function qmRefreshBt() {
         if (!foundHaylou) qmHaylouOn = false;
         qmSyncUI();
     });
+}
+
+function qmPrettyRunningTitle(id) {
+    if (id === "airplay") return "AirPlay";
+    if (id === "com.retroarch.webos") return "RetroArch";
+    if (id === "com.obsidian.arcade") return "Obsidian Arcade";
+    if (id === "com.esfand.webos") return "Esfand";
+    if (id === "com.wolfwire.webos") return "WolfWire VPN";
+    if (id === "com.tube2027.webos") return "Tube 2027";
+    if (id === "com.atube.webos") return "ATube";
+    var parts = String(id || "").split(".");
+    var last = parts[parts.length - 1] || id;
+    return last.charAt(0).toUpperCase() + last.slice(1);
+}
+
+function qmRefreshRunningApps() {
+    qmLuna("com.webos.applicationManager", "/running", {}, function (r) {
+        if (!r || !r.running) return;
+        var out = [];
+        for (var i = 0; i < r.running.length; i++) {
+            var item = r.running[i];
+            if (!item || !item.id) continue;
+            var id = String(item.id);
+            if (item.defaultWindowType && item.defaultWindowType !== "card") continue;
+            if (id === QM_LG_HOME_ID || id === "com.tvweb.home" || id === "io.github.johnluck3331.quickmenu" ||
+                id === "com.webos.app.livetv" || /^com\.webos\.app\.hdmi\d$/i.test(id)) continue;
+            var meta = qmFindApp(id);
+            out.push({
+                id: id,
+                title: (meta && meta.title) ? meta.title : qmPrettyRunningTitle(id),
+                icon: (meta && meta.icon) ? meta.icon : "",
+                bgColor: (meta && meta.bgColor) ? meta.bgColor : (QM_APP_BG[id] || "#1A2538"),
+                appType: String(item.appType || "")
+            });
+        }
+        qmRunningApps = out;
+        if (qmHomeUI) {
+            try { qmHomeUI.runningApps = out.slice(); } catch (e) {}
+        }
+    });
+}
+
+function qmCloseRunningApp(appId, title) {
+    if (!appId) return;
+    qmLuna("com.webos.applicationManager", "/closeByAppId", { id: String(appId) });
+    if (qmHomeUI && qmHomeUI.open) qmHomeUI.statusNote = "Closed " + (title || appId);
+    if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
+        genericTimer.set(450, qmRefreshRunningApps);
+    } else {
+        qmRefreshRunningApps();
+    }
+}
+
+function qmCloseAllRunningApps() {
+    var list = qmRunningApps.slice();
+    if (!list.length) return;
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id) {
+            qmLuna("com.webos.applicationManager", "/closeByAppId", { id: String(list[i].id) });
+        }
+    }
+    if (qmHomeUI && qmHomeUI.open) {
+        qmHomeUI.statusNote = "Closing " + list.length + (list.length === 1 ? " app..." : " apps...");
+    }
+    if (typeof genericTimer !== "undefined" && genericTimer && genericTimer.set) {
+        genericTimer.set(600, qmRefreshRunningApps);
+    } else {
+        qmRefreshRunningApps();
+    }
+}
+
+function qmRebootTv() {
+    qmHideForPowerOff();
+    qmLuna("com.webos.service.tvpower", "/power/reboot", { reason: "remoteKey" });
 }
 
 function qmRefreshApps() {
@@ -1384,6 +1460,24 @@ function qmEnsureHomeUI() {
                 if (qmLaunching) return;
                 qmHomeClose();
             },
+            onOpenRunningPanel: function () {
+                if (!qmHomeUI || qmLaunching) return;
+                qmHomeUI.runningPanelOpen = true;
+                qmRefreshRunningApps();
+            },
+            onCloseRunningPanel: function () {
+                if (!qmHomeUI) return;
+                qmHomeUI.runningPanelOpen = false;
+            },
+            onRefreshRunningApps: qmRefreshRunningApps,
+            onCloseRunningApp: qmCloseRunningApp,
+            onCloseAllRunningApps: qmCloseAllRunningApps,
+            onLaunchRunningApp: function (appId) {
+                if (!qmHomeUI || qmLaunching) return;
+                qmHomeUI.runningPanelOpen = false;
+                qmLaunchApp(appId);
+            },
+            onRebootTv: qmRebootTv,
             onOpenQuickMenu: function () {
                 if (qmLaunching) return;
                 qmOpen();
@@ -1437,6 +1531,7 @@ function qmHomeOpen(isAuto) {
 function qmHomeClose() {
     if (!qmHomeUI) return;
     try {
+        qmHomeUI.runningPanelOpen = false;
         qmHomeUI.open = false;
         qmHomeUI.dimmed = false;
     } catch (e) {
@@ -1624,6 +1719,7 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
             qmAllowLgHomeOnce = false;
             if (qmHomeIsOpen()) {
                 if (qmHomeOnly && qmFgApp === QM_LG_HOME_ID) {
+                    qmHomeUI.runningPanelOpen = false;
                     qmHomeUI.focusZone = 0;
                     qmHomeUI.focusIndex = 0;
                     qmHomeUI.gridRowOffset = 0;
@@ -1727,6 +1823,16 @@ function handleQuickMenuSettingsKey(key, pressed, autoRepeat) {
         }
 
         // Home Screen is open (Quick Menu is closed)
+        if (qmHomeUI && qmHomeUI.runningPanelOpen) {
+            if (isBack) {
+                if (pressed) {
+                    qmSwallowKey = key;
+                    qmHomeUI.runningPanelOpen = false;
+                }
+                return KeyPolicy.Accepted;
+            }
+            return KeyPolicy.NextPolicy;
+        }
         if (isBack) {
             if (pressed) {
                 qmSwallowKey = key;

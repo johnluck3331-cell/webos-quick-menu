@@ -14,6 +14,9 @@ Item {
     property bool launching: false
     property string launchingAppId: ""
     property bool drawerOpen: false
+    property bool runningPanelOpen: false
+    property var runningApps: []
+    property bool rebootArmed: false
     property var callbacks: ({})
 
     property string clockText: ""
@@ -89,8 +92,18 @@ Item {
     onOpenChanged: {
         if (!open) {
             noteTimer.stop()
+            rebootArmTimer.stop()
+            rebootArmed = false
+            runningPanelOpen = false
             statusNote = ""
             if (!launching) drawerOpen = false
+        }
+    }
+
+    onRunningPanelOpenChanged: {
+        if (!runningPanelOpen) {
+            rebootArmTimer.stop()
+            rebootArmed = false
         }
     }
 
@@ -122,6 +135,13 @@ Item {
         interval: 2200
         repeat: false
         onTriggered: qmHome.statusNote = ""
+    }
+
+    Timer {
+        id: rebootArmTimer
+        interval: 4000
+        repeat: false
+        onTriggered: qmHome.rebootArmed = false
     }
 
     // Minimalist vector glyph renderer (static, GPU-cached, zero runtime cost)
@@ -258,6 +278,32 @@ Item {
                     ctx.lineTo(w * 0.25, h * 0.80)
                     ctx.lineTo(w * 0.75, h * 0.80)
                     ctx.lineTo(w * 0.75, h * 0.47)
+                    ctx.stroke()
+                } else if (g === "layers") {
+                    ctx.beginPath()
+                    ctx.moveTo(cx, h * 0.18)
+                    ctx.lineTo(w * 0.84, h * 0.36)
+                    ctx.lineTo(cx, h * 0.54)
+                    ctx.lineTo(w * 0.16, h * 0.36)
+                    ctx.closePath()
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.18, h * 0.54)
+                    ctx.lineTo(cx, h * 0.70)
+                    ctx.lineTo(w * 0.82, h * 0.54)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.18, h * 0.70)
+                    ctx.lineTo(cx, h * 0.86)
+                    ctx.lineTo(w * 0.82, h * 0.70)
+                    ctx.stroke()
+                } else if (g === "power") {
+                    ctx.beginPath()
+                    ctx.arc(cx, cy + h * 0.04, w * 0.32, -Math.PI * 0.26, Math.PI * 1.26)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(cx, h * 0.16)
+                    ctx.lineTo(cx, h * 0.48)
                     ctx.stroke()
                 }
             }
@@ -574,6 +620,46 @@ Item {
                         font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
+                }
+            }
+
+            // Running Apps & Reboot manager pill
+            Rectangle {
+                id: topRunningPill
+                height: 40 * qmHome.s
+                width: runPillRow.width + 26 * qmHome.s
+                radius: 20 * qmHome.s
+                color: qmHome.runningPanelOpen ? "#1B2E4D" : "#141D2E"
+                border.width: Math.max(1, qmHome.s)
+                border.color: qmHome.runningPanelOpen ? "#5EA8FF" : "#283650"
+                antialiasing: true
+
+                Row {
+                    id: runPillRow
+                    anchors.centerIn: parent
+                    spacing: 8 * qmHome.s
+                    Loader {
+                        width: 17 * qmHome.s; height: 17 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: homeGlyphComp
+                        onLoaded: {
+                            item.glyph = "layers"
+                            item.iconColor = Qt.binding(function () { return qmHome.runningPanelOpen ? "#8BC4FF" : "#D4E0F2" })
+                        }
+                    }
+                    Text {
+                        text: "Running"
+                        color: "#D4E0F2"
+                        font.family: qmHome.family
+                        font.pixelSize: 15 * qmHome.s
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: qmHome.open && !qmHome.dimmed && !qmHome.launching && !qmHome.drawerOpen
+                    onClicked: qmHome.cb("onOpenRunningPanel")
                 }
             }
 
@@ -1375,6 +1461,365 @@ Item {
                 anchors.fill: parent
                 enabled: qmHome.drawerOpen && !qmHome.dimmed && !qmHome.launching
                 onClicked: qmHome.cb("onToggleDefaultHome")
+            }
+        }
+    }
+
+    // ─── Layer 5b: Running Apps & Reboot TV Modal Sheet ───
+    Rectangle {
+        id: runningPanelOverlay
+        anchors.fill: parent
+        color: "#CC04070D"
+        opacity: qmHome.runningPanelOpen ? 1 : 0
+        visible: opacity > 0
+        z: 30
+        Behavior on opacity { enabled: !qmHome.instantOff; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: qmHome.runningPanelOpen && !qmHome.dimmed
+            onClicked: qmHome.cb("onCloseRunningPanel")
+        }
+
+        Rectangle {
+            id: runningCard
+            width: 920 * qmHome.s
+            height: 690 * qmHome.s
+            radius: 30 * qmHome.s
+            anchors.centerIn: parent
+            color: "#F20D1422"
+            border.width: Math.max(1, 1.5 * qmHome.s)
+            border.color: "#2B3D5B"
+            antialiasing: true
+
+            // Swallow clicks inside modal card so backdrop doesn't close it
+            MouseArea {
+                anchors.fill: parent
+                enabled: qmHome.runningPanelOpen && !qmHome.dimmed
+            }
+
+            // Header
+            Item {
+                x: 38 * qmHome.s
+                y: 30 * qmHome.s
+                width: parent.width - 76 * qmHome.s
+                height: 62 * qmHome.s
+
+                Column {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4 * qmHome.s
+
+                    Text {
+                        text: "Running Apps"
+                        color: qmHome.colText
+                        font.family: qmHome.family
+                        font.pixelSize: 30 * qmHome.s
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: qmHome.runningApps.length > 0
+                            ? (qmHome.runningApps.length + (qmHome.runningApps.length === 1 ? " app open in memory" : " apps open in memory"))
+                            : "All clear · no background apps running"
+                        color: qmHome.colMuted
+                        font.family: qmHome.family
+                        font.pixelSize: 16 * qmHome.s
+                    }
+                }
+
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 42 * qmHome.s
+                    width: runCloseTxt.implicitWidth + 36 * qmHome.s
+                    radius: 21 * qmHome.s
+                    color: "#182235"
+                    border.width: Math.max(1, qmHome.s)
+                    border.color: "#2E405E"
+                    antialiasing: true
+
+                    Text {
+                        id: runCloseTxt
+                        anchors.centerIn: parent
+                        text: "Done"
+                        color: qmHome.colText
+                        font.family: qmHome.family
+                        font.pixelSize: 16 * qmHome.s
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: qmHome.runningPanelOpen && !qmHome.dimmed
+                        onClicked: qmHome.cb("onCloseRunningPanel")
+                    }
+                }
+            }
+
+            // Running apps list
+            Item {
+                x: 38 * qmHome.s
+                y: 112 * qmHome.s
+                width: parent.width - 76 * qmHome.s
+                height: 462 * qmHome.s
+                clip: true
+
+                Text {
+                    visible: qmHome.runningApps.length === 0
+                    anchors.centerIn: parent
+                    text: "No background apps to close."
+                    color: qmHome.colSubtle
+                    font.family: qmHome.family
+                    font.pixelSize: 21 * qmHome.s
+                }
+
+                ListView {
+                    anchors.fill: parent
+                    spacing: 12 * qmHome.s
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: qmHome.runningApps
+                    visible: qmHome.runningApps.length > 0
+
+                    delegate: Rectangle {
+                        width: ListView.view.width
+                        height: 76 * qmHome.s
+                        radius: 18 * qmHome.s
+                        color: "#141D2E"
+                        border.width: Math.max(1, qmHome.s)
+                        border.color: "#25344E"
+                        antialiasing: true
+
+                        Row {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 16 * qmHome.s
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 14 * qmHome.s
+
+                            Rectangle {
+                                width: 48 * qmHome.s
+                                height: 48 * qmHome.s
+                                radius: 13 * qmHome.s
+                                color: modelData.bgColor ? modelData.bgColor : "#1E2B42"
+                                anchors.verticalCenter: parent.verticalCenter
+                                antialiasing: true
+
+                                Image {
+                                    id: runIcon
+                                    anchors.centerIn: parent
+                                    width: 34 * qmHome.s
+                                    height: 34 * qmHome.s
+                                    visible: !!modelData.icon && status === Image.Ready
+                                    source: modelData.icon ? qmHome.iconUrl(modelData.icon) : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                    smooth: true
+                                    sourceSize.width: 64
+                                    sourceSize.height: 64
+                                }
+                                Text {
+                                    visible: runIcon.status !== Image.Ready
+                                    anchors.centerIn: parent
+                                    text: qmHome.initialOf(modelData.title)
+                                    color: qmHome.colText
+                                    font.family: qmHome.family
+                                    font.pixelSize: 20 * qmHome.s
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2 * qmHome.s
+                                Text {
+                                    width: 470 * qmHome.s
+                                    elide: Text.ElideRight
+                                    text: modelData.title || modelData.id
+                                    color: qmHome.colText
+                                    font.family: qmHome.family
+                                    font.pixelSize: 19 * qmHome.s
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    width: 470 * qmHome.s
+                                    elide: Text.ElideRight
+                                    text: (modelData.appType === "web" ? "Web App" : "Native App") + " · " + modelData.id
+                                    color: qmHome.colSubtle
+                                    font.family: qmHome.family
+                                    font.pixelSize: 13 * qmHome.s
+                                }
+                            }
+                        }
+
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16 * qmHome.s
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10 * qmHome.s
+
+                            Rectangle {
+                                height: 38 * qmHome.s
+                                width: 82 * qmHome.s
+                                radius: 19 * qmHome.s
+                                color: "#192A44"
+                                border.width: Math.max(1, qmHome.s)
+                                border.color: "#32527E"
+                                antialiasing: true
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Open"
+                                    color: "#D8E9FF"
+                                    font.family: qmHome.family
+                                    font.pixelSize: 15 * qmHome.s
+                                    font.weight: Font.DemiBold
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: qmHome.runningPanelOpen && !qmHome.dimmed && !qmHome.launching
+                                    onClicked: qmHome.cb("onLaunchRunningApp", modelData.id)
+                                }
+                            }
+
+                            Rectangle {
+                                height: 38 * qmHome.s
+                                width: 86 * qmHome.s
+                                radius: 19 * qmHome.s
+                                color: "#34171D"
+                                border.width: Math.max(1, qmHome.s)
+                                border.color: "#7A2E3B"
+                                antialiasing: true
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Close"
+                                    color: "#FFD2D9"
+                                    font.family: qmHome.family
+                                    font.pixelSize: 15 * qmHome.s
+                                    font.weight: Font.DemiBold
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: qmHome.runningPanelOpen && !qmHome.dimmed
+                                    onClicked: qmHome.cb("onCloseRunningApp", modelData.id, modelData.title)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom action bar
+            Item {
+                x: 38 * qmHome.s
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 28 * qmHome.s
+                width: parent.width - 76 * qmHome.s
+                height: 54 * qmHome.s
+
+                Row {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 12 * qmHome.s
+
+                    Rectangle {
+                        height: 48 * qmHome.s
+                        width: 148 * qmHome.s
+                        radius: 24 * qmHome.s
+                        color: "#182235"
+                        border.width: Math.max(1, qmHome.s)
+                        border.color: "#2E405E"
+                        antialiasing: true
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Refresh"
+                            color: qmHome.colText
+                            font.family: qmHome.family
+                            font.pixelSize: 16 * qmHome.s
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: qmHome.runningPanelOpen && !qmHome.dimmed
+                            onClicked: qmHome.cb("onRefreshRunningApps")
+                        }
+                    }
+
+                    Rectangle {
+                        height: 48 * qmHome.s
+                        width: 176 * qmHome.s
+                        radius: 24 * qmHome.s
+                        color: qmHome.runningApps.length > 0 ? "#381B22" : "#141A26"
+                        border.width: Math.max(1, qmHome.s)
+                        border.color: qmHome.runningApps.length > 0 ? "#91384A" : "#222D40"
+                        antialiasing: true
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Close All Apps"
+                            color: qmHome.runningApps.length > 0 ? "#FFD7DF" : qmHome.colSubtle
+                            font.family: qmHome.family
+                            font.pixelSize: 16 * qmHome.s
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: qmHome.runningPanelOpen && !qmHome.dimmed && qmHome.runningApps.length > 0
+                            onClicked: qmHome.cb("onCloseAllRunningApps")
+                        }
+                    }
+                }
+
+                // Safe 2-tap Reboot TV button
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 48 * qmHome.s
+                    width: rebootRow.width + 42 * qmHome.s
+                    radius: 24 * qmHome.s
+                    color: qmHome.rebootArmed ? "#9B1C2C" : "#2A161A"
+                    border.width: qmHome.rebootArmed ? Math.max(2, 2 * qmHome.s) : Math.max(1, qmHome.s)
+                    border.color: qmHome.rebootArmed ? "#FF7B89" : "#6E2E38"
+                    antialiasing: true
+                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                    Row {
+                        id: rebootRow
+                        anchors.centerIn: parent
+                        spacing: 9 * qmHome.s
+                        Loader {
+                            width: 19 * qmHome.s; height: 19 * qmHome.s; anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent: homeGlyphComp
+                            onLoaded: {
+                                item.glyph = "power"
+                                item.iconColor = Qt.binding(function () { return qmHome.rebootArmed ? "#FFFFFF" : "#FF9BA8" })
+                            }
+                        }
+                        Text {
+                            text: qmHome.rebootArmed ? "Confirm Reboot?" : "Reboot TV"
+                            color: qmHome.rebootArmed ? "#FFFFFF" : "#FFD2D9"
+                            font.family: qmHome.family
+                            font.pixelSize: 16 * qmHome.s
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: qmHome.runningPanelOpen && !qmHome.dimmed
+                        onClicked: {
+                            if (!qmHome.rebootArmed) {
+                                qmHome.rebootArmed = true
+                                rebootArmTimer.restart()
+                            } else {
+                                rebootArmTimer.stop()
+                                qmHome.rebootArmed = false
+                                qmHome.cb("onRebootTv")
+                            }
+                        }
+                    }
+                }
             }
         }
     }

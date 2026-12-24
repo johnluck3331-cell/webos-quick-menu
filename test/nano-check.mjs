@@ -213,10 +213,10 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.2') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.4.0') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.2') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.4.0') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -781,6 +781,15 @@ if (fs.existsSync(ipkPath)) {
 }
 
 // 6. Verify English-only + no custom font bloat
+const homeQmlV54 = fs.readFileSync(path.join(ROOT, 'tweaks/HomeScreenUI.qml'), 'utf8');
+assert(homeQmlV54.includes('runningPanelOverlay'), 'HomeScreenUI.qml must include runningPanelOverlay');
+assert(homeQmlV54.includes('Confirm Reboot?'), 'HomeScreenUI.qml must use 2-tap Reboot TV confirmation');
+assert(homeQmlV54.includes('Close All Apps'), 'HomeScreenUI.qml must include Close All Apps button');
+const kfSrcV54 = fs.readFileSync(path.join(ROOT, 'tweaks/settings-keyfilter.js'), 'utf8');
+assert(kfSrcV54.includes('qmRefreshRunningApps'), 'settings-keyfilter.js must define qmRefreshRunningApps');
+assert(kfSrcV54.includes('qmCloseAllRunningApps'), 'settings-keyfilter.js must define qmCloseAllRunningApps');
+assert(kfSrcV54.includes('/power/reboot'), 'settings-keyfilter.js must call /power/reboot for Reboot TV');
+
 const labelsSrc = fs.readFileSync(path.join(ROOT, 'app/labels.js'), 'utf8');
 assert.equal(/\bvar PT\b/.test(labelsSrc), false, 'labels.js must be English-only');
 const tvAppSrc = fs.readFileSync(path.join(ROOT, 'tv-app/app.js'), 'utf8');
