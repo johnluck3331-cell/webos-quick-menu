@@ -213,10 +213,10 @@ const kfBox = {
     Key_Standby: 2014,
     Key_Sleep: 2015,
     createComponent(url) {
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.1') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.2') {
         return { status: 1, createObject() { return uiObj; }, errorString() { return ''; } };
       }
-      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.1') {
+      if (url === 'file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.2') {
         return { status: 1, createObject() { return homeObj; }, errorString() { return ''; } };
       }
       assert.fail('Unexpected QML URL: ' + url);
@@ -702,6 +702,57 @@ homeObj.callbacks.onToggleDefaultHome();
 assert.equal(uiObj.defaultHomeOn, false);
 assert.equal(homeObj.open, false);
 assert(lunaCalls.some((c) => c.svc === 'com.webos.service.config' && c.method === '/setConfigs' && c.p.configs['quickmenu.homeOnly'] === false));
+
+// v5.3.2: qmApplyNativeStack enforces qmAfterHome even if starfishVolume is temporarily null
+const origVol = kfBox.views.starfishVolume;
+kfBox.views.starfishVolume = null;
+stackLog.length = 0;
+vm.runInContext('qmApplyNativeStack()', kfBox);
+assert(stackLog.includes('qmAfterHome'), 'Quick Menu must stay stacked above HomeScreenUI even when starfishVolume is null');
+kfBox.views.starfishVolume = origVol;
+
+// v5.3.2: qmOpen self-heals when a cached qmUI instance throws on property assignment
+let brokenDestroyed = false;
+const brokenUi = {
+  objectName: 'quickMenuOverlay',
+  parent: mockHost,
+  get open() { return false; },
+  set open(_v) { throw new Error('stale overlay'); },
+  instantOff: false,
+  focusRow: 1,
+  focusCol: 0,
+  destroy() { brokenDestroyed = true; }
+};
+kfBox.__brokenUi = brokenUi;
+vm.runInContext('qmUI = __brokenUi', kfBox);
+vm.runInContext('qmOpen()', kfBox);
+assert.equal(brokenDestroyed, true, 'Broken cached qmUI must be destroyed on open failure');
+assert.equal(uiObj.open, true, 'qmOpen must recreate and open fresh QuickMenuUI automatically');
+vm.runInContext('qmClose()', kfBox);
+
+// v5.3.2: register-overlay.js semantic chain comparison ignores configd object key order
+const regSrc = fs.readFileSync(path.join(ROOT, 'tools/register-overlay.js'), 'utf8');
+assert(regSrc.includes('function sameChain('), 'register-overlay.js must use semantic sameChain()');
+assert.equal(regSrc.includes('JSON.stringify(list) === JSON.stringify(next)'), false, 'register-overlay.js must not rely on JSON.stringify key order');
+const sameChainMatch = regSrc.match(/function sameChain\([\s\S]*?\n\}/);
+assert(sameChainMatch, 'sameChain helper missing');
+const sameChainFn = vm.runInNewContext(`(${sameChainMatch[0]})`);
+assert.equal(
+  sameChainFn(
+    [{ handler: 'h1', file: '/a.js' }, { handler: 'h2', file: '/b.js' }],
+    [{ file: '/a.js', handler: 'h1' }, { file: '/b.js', handler: 'h2' }]
+  ),
+  true,
+  'sameChain must match entries with reversed key order'
+);
+assert.equal(
+  sameChainFn(
+    [{ handler: 'h1', file: '/a.js' }, { handler: 'h2', file: '/b.js' }],
+    [{ file: '/b.js', handler: 'h2' }, { file: '/a.js', handler: 'h1' }]
+  ),
+  false,
+  'sameChain must detect order changes'
+);
 
 // 4. Verify shell scripts, keyfilter JS, and QML have LF line endings
 for (const f of [

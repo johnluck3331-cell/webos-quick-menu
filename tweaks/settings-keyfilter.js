@@ -13,8 +13,8 @@ var QM_CFG_WALLPAPER_DIM = "quickmenu.wallpaperDim";
 var QM_CFG_CUSTOM_WALLPAPERS = "quickmenu.customWallpapers";
 var QM_CFG_VPN_CMD = "quickmenu.vpnCmd";
 var QM_CFG_VPN_STATUS = "quickmenu.vpnStatus";
-var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.1";
-var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.1";
+var QM_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/QuickMenuUI.qml?v=5.3.2";
+var QM_HOME_QML_URL = "file:///var/lib/webos-quick-menu/tweaks/HomeScreenUI.qml?v=5.3.2";
 var QM_LONG_PRESS_MS = 600;
 var QM_HOME_COLS = 5;
 var QM_HOME_VISIBLE_ROWS = 3;
@@ -677,7 +677,7 @@ function qmSyncHomeUI() {
 }
 
 function qmSyncUI() {
-    if (!qmUI) return;
+    if (!qmUI) return false;
     try {
         qmUI.clockText = qmClockNow();
         qmUI.contextLabel = qmContextName(qmFgApp);
@@ -719,9 +719,11 @@ function qmSyncUI() {
         qmUI.wallpaperNext = qmWallpaperList.length > 1;
         qmUI.wallpaperDimOn = qmWallpaperDim;
         if (qmHomeIsOpen()) qmSyncHomeUI();
+        return true;
     } catch (e) {
         console.warn("quick-menu sync: " + e);
         qmUI = null;
+        return false;
     }
 }
 
@@ -1223,11 +1225,15 @@ function qmActivateRow(row, col) {
 function qmApplyNativeStack() {
     try {
         var vol = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume : null;
-        if (!vol) return;
-        // Strict native order: ... notification -> HomeScreenUI -> QuickMenuUI -> Volume -> ScreenSaver -> ScreenCover
-        if (qmHomeUI && typeof qmHomeUI.stackBefore === "function") qmHomeUI.stackBefore(vol);
-        if (qmUI && typeof qmUI.stackBefore === "function") qmUI.stackBefore(vol);
-        if (qmHomeUI && qmUI && typeof qmUI.stackAfter === "function") qmUI.stackAfter(qmHomeUI);
+        if (vol) {
+            // Strict native order: ... notification -> HomeScreenUI -> QuickMenuUI -> Volume -> ScreenSaver -> ScreenCover
+            if (qmHomeUI && typeof qmHomeUI.stackBefore === "function") qmHomeUI.stackBefore(vol);
+            if (qmUI && typeof qmUI.stackBefore === "function") qmUI.stackBefore(vol);
+        }
+        // Always enforce QuickMenuUI above HomeScreenUI even if starfishVolume is temporarily unavailable
+        if (qmHomeUI && qmUI && (!qmHomeUI.parent || qmUI.parent === qmHomeUI.parent) && typeof qmUI.stackAfter === "function") {
+            qmUI.stackAfter(qmHomeUI);
+        }
     } catch (e) {
         console.warn("quick-menu stack: " + e);
     }
@@ -1235,9 +1241,15 @@ function qmApplyNativeStack() {
 
 function qmEnsureUI() {
     var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
+    if (!host) {
+        qmUI = null;
+        return null;
+    }
     if (qmUI) {
         try {
-            if (!host || qmUI.parent === host) return qmUI;
+            if (qmUI.parent === host && qmUI.objectName === "quickMenuOverlay" && typeof qmUI.open === "boolean") {
+                return qmUI;
+            }
             qmUI.destroy();
         } catch (e) {}
         qmUI = null;
@@ -1286,7 +1298,8 @@ function qmEnsureUI() {
 
 function qmIsOpen() {
     try {
-        return !!(qmUI && qmUI.open);
+        var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
+        return !!(qmUI && qmUI.open && (!host || qmUI.parent === host));
     } catch (e) {
         qmUI = null;
         return false;
@@ -1295,9 +1308,15 @@ function qmIsOpen() {
 
 function qmEnsureHomeUI() {
     var host = typeof views !== "undefined" && views && views.starfishVolume ? views.starfishVolume.parent : null;
+    if (!host) {
+        qmHomeUI = null;
+        return null;
+    }
     if (qmHomeUI) {
         try {
-            if (!host || qmHomeUI.parent === host) return qmHomeUI;
+            if (qmHomeUI.parent === host && qmHomeUI.objectName === "quickMenuHomeOverlay" && typeof qmHomeUI.open === "boolean") {
+                return qmHomeUI;
+            }
             qmHomeUI.destroy();
         } catch (e) {}
         qmHomeUI = null;
@@ -1525,23 +1544,32 @@ function qmHomeActivate(zone, idx) {
 }
 
 function qmOpen() {
-    var ui = qmEnsureUI();
-    if (!ui) {
-        // Fallback: if QML failed to load, never leave the user without settings
-        qmOpenLgSettings();
-        return;
+    qmLongFired = false;
+    for (var attempt = 0; attempt < 2; attempt++) {
+        var ui = qmEnsureUI();
+        if (!ui) break;
+        try {
+            qmApplyNativeStack();
+            ui.instantOff = false;
+            ui.focusRow = 1; // Start directly on Backlight for 1-press D-pad control
+            ui.focusCol = 0;
+            if (!qmSyncUI()) throw new Error("qmSyncUI failed");
+            ui.open = true;
+            if (qmHomeUI) { try { qmHomeUI.dimmed = true; } catch (e) {} }
+            qmRefreshAll();
+            return;
+        } catch (e) {
+            console.warn("quick-menu open failed (attempt " + (attempt + 1) + "): " + e);
+            try { ui.destroy(); } catch (de) {}
+            qmUI = null;
+        }
     }
-    qmApplyNativeStack();
-    ui.instantOff = false;
-    ui.focusRow = 1; // Start directly on Backlight for 1-press D-pad control
-    ui.focusCol = 0;
-    qmSyncUI();
-    ui.open = true;
-    if (qmHomeUI) { try { qmHomeUI.dimmed = true; } catch (e) {} }
-    qmRefreshAll();
+    // Fallback: if QML failed to load or open, never leave the user without settings
+    qmOpenLgSettings();
 }
 
 function qmClose() {
+    qmLongFired = false;
     if (!qmUI) return;
     try {
         qmUI.open = false;

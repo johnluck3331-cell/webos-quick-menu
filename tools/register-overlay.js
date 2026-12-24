@@ -60,7 +60,17 @@ function combinedHash() {
   return h.digest('hex');
 }
 
-function keyfilterOn() {
+function sameChain(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    var x = a[i] || {};
+    var y = b[i] || {};
+    if (x.file !== y.file || x.handler !== y.handler) return false;
+  }
+  return true;
+}
+
+function keyfilterOn(forceReload) {
   if (!fs.existsSync(FILTER_FILE)) throw new Error('missing ' + FILTER_FILE);
   if (!fs.existsSync(QML_FILE)) throw new Error('missing ' + QML_FILE);
   if (!fs.existsSync(HOME_QML_FILE)) throw new Error('missing ' + HOME_QML_FILE);
@@ -76,7 +86,8 @@ function keyfilterOn() {
     if (rest[i] && rest[i].handler === 'handleGlasshouseKeys') { idx = i + 1; break; }
   }
   var next = rest.slice(0, idx).concat([{ file: FILTER_FILE, handler: FILTER_HANDLER }], rest.slice(idx));
-  if (had && prev === hash && JSON.stringify(list) === JSON.stringify(next)) {
+  // Compare semantically — configd may reorder object keys ({handler,file} vs {file,handler}).
+  if (!forceReload && had && prev === hash && sameChain(list, next)) {
     return 'same';
   }
   if (had) {
@@ -153,7 +164,9 @@ function cleanupLegacy() {
 var cmd = process.argv[2] || '';
 try {
   if (cmd === 'keyfilter-on') {
-    console.log('keyfilter: ' + keyfilterOn());
+    console.log('keyfilter: ' + keyfilterOn(false));
+  } else if (cmd === 'keyfilter-reload') {
+    console.log('keyfilter: ' + keyfilterOn(true));
   } else if (cmd === 'keyfilter-off') {
     console.log('keyfilter: ' + keyfilterOff());
   } else if (cmd === 'cleanup-legacy') {
@@ -170,7 +183,7 @@ try {
     var hasKf = readChain().some(isOurs);
     console.log('keyfilter=' + (hasKf ? 'on' : 'off') + ' home-only=' + (getHomeOnly() ? 'on' : 'off'));
   } else {
-    console.error('usage: register-overlay.js keyfilter-on|keyfilter-off|home-only-on|home-only-off|home-only-status|cleanup-legacy|status');
+    console.error('usage: register-overlay.js keyfilter-on|keyfilter-reload|keyfilter-off|home-only-on|home-only-off|home-only-status|cleanup-legacy|status');
     process.exit(1);
   }
 } catch (e) {
