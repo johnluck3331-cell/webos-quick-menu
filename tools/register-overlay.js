@@ -53,10 +53,12 @@ function isOurs(entry) {
 function combinedHash() {
   var h = crypto.createHash('md5');
   h.update(fs.readFileSync(FILTER_FILE));
-  h.update('\n---\n');
-  h.update(fs.readFileSync(QML_FILE));
-  h.update('\n---\n');
-  h.update(fs.readFileSync(HOME_QML_FILE));
+  var tweaksDir = path.join(ROOT, 'tweaks');
+  var qmls = fs.readdirSync(tweaksDir).filter(function (f) { return /\.qml$/i.test(f); }).sort();
+  for (var i = 0; i < qmls.length; i++) {
+    h.update('\n---' + qmls[i] + '---\n');
+    h.update(fs.readFileSync(path.join(tweaksDir, qmls[i])));
+  }
   return h.digest('hex');
 }
 

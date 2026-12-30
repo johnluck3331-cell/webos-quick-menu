@@ -14,13 +14,14 @@ Item {
 
     property string clockText: ""
     property string contextLabel: ""
+    property string hdrBadge: ""
     property int focusRow: 1
     property int focusCol: 0
 
     property var inputs: [
         { id: "HDMI_1", appId: "com.webos.app.hdmi1", label: "HDMI 1", signal: false, current: false },
         { id: "HDMI_2", appId: "com.webos.app.hdmi2", label: "HDMI 2", signal: false, current: false },
-        { id: "HDMI_3", appId: "com.webos.app.hdmi3", label: "Xbox", signal: false, current: false },
+        { id: "HDMI_3", appId: "com.webos.app.hdmi3", label: "XBOX", signal: false, current: false },
         { id: "HDMI_4", appId: "com.webos.app.hdmi4", label: "HDMI 4", signal: false, current: false }
     ]
 
@@ -50,20 +51,23 @@ Item {
     property string vpnIp: ""
     property string vpnQuota: ""
     property string vpnLocation: ""
+    property bool gameOptAvailable: false
+    property string gameOptSubtitle: "Standard · FreeSync Off"
+    property string gameGenreLabel: "Standard"
     property string statusNote: ""
 
-    readonly property string xboxLogoUrl: "file:///var/lib/webos-quick-menu/tweaks/assets/xbox-logo.png"
+    readonly property string xboxLogoUrl: "file:///var/lib/webos-quick-menu/tweaks/assets/xbox-logo.png?v=7.1.0"
 
     // Obsidian & Glacier Blue palette
     readonly property color colText: "#F2F5FA"
-    readonly property color colMuted: "#8B97AD"
-    readonly property color colSubtle: "#5A657A"
-    readonly property color colEyebrow: "#6C7A93"
+    readonly property color colMuted: "#9BA9C0"
+    readonly property color colSubtle: "#76859E"
+    readonly property color colEyebrow: "#7D8DA8"
     readonly property color colCard: "#121826"
     readonly property color colCardBorder: "#202B40"
     readonly property color colDivider: "#1E283D"
-    readonly property color colFocus: "#1D283D"
-    readonly property color colFocusBorder: "#D8E8FF"
+    readonly property color colFocus: "#1F2D45"
+    readonly property color colFocusBorder: "#E6F0FF"
     readonly property color colAccent: "#5EA8FF"
     readonly property color colAccentBright: "#7CC0FF"
     readonly property color colActiveBg: "#1A2E4D"
@@ -73,7 +77,7 @@ Item {
     visible: opacity > 0
     enabled: open
     opacity: open ? 1 : 0
-    Behavior on opacity { enabled: !qm.instantOff; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+    Behavior on opacity { enabled: !qm.instantOff; NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
 
     onOpenChanged: {
         if (open) {
@@ -338,6 +342,39 @@ Item {
                     ctx.lineTo(w * 0.18, h * 0.27)
                     ctx.closePath()
                     ctx.stroke()
+                } else if (g === "gamepad") {
+                    rrect(w * 0.12, h * 0.28, w * 0.76, h * 0.44, w * 0.18)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.30, h * 0.44); ctx.lineTo(w * 0.30, h * 0.58)
+                    ctx.moveTo(w * 0.23, h * 0.51); ctx.lineTo(w * 0.37, h * 0.51)
+                    ctx.stroke()
+                    ctx.beginPath(); ctx.arc(w * 0.64, h * 0.46, w * 0.04, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(w * 0.73, h * 0.55, w * 0.04, 0, Math.PI * 2); ctx.fill()
+                } else if (g === "power") {
+                    ctx.beginPath()
+                    ctx.arc(cx, cy + h * 0.04, w * 0.32, -Math.PI * 0.26, Math.PI * 1.26)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(cx, h * 0.16); ctx.lineTo(cx, h * 0.48)
+                    ctx.stroke()
+                } else if (g === "mute") {
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.18, h * 0.40); ctx.lineTo(w * 0.34, h * 0.40)
+                    ctx.lineTo(w * 0.52, h * 0.24); ctx.lineTo(w * 0.52, h * 0.76)
+                    ctx.lineTo(w * 0.34, h * 0.60); ctx.lineTo(w * 0.18, h * 0.60)
+                    ctx.closePath(); ctx.stroke()
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.64, h * 0.38); ctx.lineTo(w * 0.84, h * 0.62)
+                    ctx.moveTo(w * 0.84, h * 0.38); ctx.lineTo(w * 0.64, h * 0.62)
+                    ctx.stroke()
+                } else if (g === "minus") {
+                    ctx.beginPath(); ctx.moveTo(w * 0.24, cy); ctx.lineTo(w * 0.76, cy); ctx.stroke()
+                } else if (g === "plus") {
+                    ctx.beginPath()
+                    ctx.moveTo(cx, h * 0.24); ctx.lineTo(cx, h * 0.76)
+                    ctx.moveTo(w * 0.24, cy); ctx.lineTo(w * 0.76, cy)
+                    ctx.stroke()
                 }
             }
         }
@@ -358,7 +395,7 @@ Item {
     // Left floating Obsidian & Glacier Blue Control Center dock
     Rectangle {
         id: panel
-        x: (qm.open ? 28 : -28) * qm.s
+        x: (qm.open ? 28 : -16) * qm.s
         y: 26 * qm.s
         width: 508 * qm.s
         height: 1028 * qm.s
@@ -371,7 +408,7 @@ Item {
             GradientStop { position: 0.55; color: "#F70C101A" }
             GradientStop { position: 1.0; color: "#F7080B12" }
         }
-        Behavior on x { NumberAnimation { duration: 115; easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: !qm.instantOff; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
         // Subtle 1px inner top specular edge
         Rectangle {
@@ -397,14 +434,14 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 22 * qm.s
             anchors.rightMargin: 22 * qm.s
-            anchors.topMargin: 16 * qm.s
-            anchors.bottomMargin: 14 * qm.s
-            spacing: 9 * qm.s
+            anchors.topMargin: 14 * qm.s
+            anchors.bottomMargin: 12 * qm.s
+            spacing: (qm.gameOptAvailable ? 6 : 8) * qm.s
 
             // Header — Clock + Live Audio & Context Pills
             Item {
                 width: parent.width
-                height: 54 * qm.s
+                height: (qm.gameOptAvailable ? 44 : 50) * qm.s
 
                 Text {
                     anchors.left: parent.left
@@ -458,6 +495,28 @@ Item {
                         }
                     }
 
+                    // HDR / DV / ALLM signal pill
+                    Rectangle {
+                        visible: qm.hdrBadge.length > 0
+                        height: 30 * qm.s
+                        width: hdrText.implicitWidth + 20 * qm.s
+                        radius: 15 * qm.s
+                        color: qm.hdrBadge === "DV" ? "#261B44" : "#2D220E"
+                        border.width: Math.max(1, qm.s)
+                        border.color: qm.hdrBadge === "DV" ? "#7C5CE6" : "#C98A28"
+                        antialiasing: true
+
+                        Text {
+                            id: hdrText
+                            anchors.centerIn: parent
+                            text: qm.hdrBadge
+                            color: qm.hdrBadge === "DV" ? "#DFD4FF" : "#FFE0A3"
+                            font.family: qm.family
+                            font.pixelSize: 13 * qm.s
+                            font.weight: Font.Bold
+                        }
+                    }
+
                     // Active foreground app context pill
                     Rectangle {
                         visible: qm.contextLabel.length > 0
@@ -486,7 +545,7 @@ Item {
             Row {
                 id: inputsRow
                 width: parent.width
-                height: 90 * qm.s
+                height: (qm.gameOptAvailable ? 76 : 86) * qm.s
                 spacing: 10 * qm.s
 
                 Repeater {
@@ -503,8 +562,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : (modelData.current ? qm.colAccent : qm.colCardBorder)
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 90 } }
-                        Behavior on border.color { ColorAnimation { duration: 90 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         // Live signal dot
                         Rectangle {
@@ -532,6 +590,7 @@ Item {
                                 visible: inpTile.isXbox && status === Image.Ready
                                 source: inpTile.isXbox ? qm.xboxLogoUrl : ""
                                 fillMode: Image.PreserveAspectFit
+                                asynchronous: true
                                 smooth: true
                                 sourceSize.width: 80
                                 sourceSize.height: 80
@@ -542,14 +601,11 @@ Item {
                                 width: 28 * qm.s
                                 height: 28 * qm.s
                                 visible: !inpTile.isXbox || inpXboxImg.status !== Image.Ready
+                                opacity: inpTile.isFocused ? 1.0 : (modelData.current ? 0.95 : (modelData.signal ? 0.80 : 0.45))
                                 sourceComponent: glyphComp
                                 onLoaded: {
                                     item.glyph = inpTile.isXbox ? "xbox" : "hdmi"
-                                    item.iconColor = Qt.binding(function () {
-                                        if (inpTile.isFocused) return qm.colText
-                                        if (modelData.current) return qm.colAccentBright
-                                        return modelData.signal ? "#C6D1E3" : qm.colSubtle
-                                    })
+                                    item.iconColor = Qt.binding(function () { return modelData.current ? qm.colAccentBright : qm.colText })
                                 }
                             }
 
@@ -583,10 +639,135 @@ Item {
                 }
             }
 
+            // Row 10 — Game Optimizer Bar (shown automatically when on HDMI with Game Mode active, e.g. Xbox)
+            Row {
+                id: gameOptRow
+                visible: qm.gameOptAvailable
+                width: parent.width
+                height: 54 * qm.s
+                spacing: 8 * qm.s
+
+                // Col 0 — Launch native LG Game Optimizer overlay
+                Rectangle {
+                    id: gameOptBtn
+                    property bool isFocused: qm.focusRow === 10 && qm.focusCol === 0
+                    width: gameOptRow.width - 146 * qm.s
+                    height: gameOptRow.height
+                    radius: 18 * qm.s
+                    color: isFocused ? "#18472D" : "#0F2A1B"
+                    border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                    border.color: isFocused ? qm.colFocusBorder : "#2E7D4F"
+                    antialiasing: true
+                    Behavior on color { ColorAnimation { duration: 55 } }
+
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; enabled: qm.open && qm.gameOptAvailable
+                        onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 10, 0) }
+                        onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 10, 0); qm.cb("onActivate", 10, 0) }
+                    }
+
+                    Row {
+                        anchors.left: parent.left; anchors.leftMargin: 12 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10 * qm.s
+                        Rectangle {
+                            width: 34 * qm.s; height: 34 * qm.s; radius: 17 * qm.s
+                            color: "#153D26"
+                            anchors.verticalCenter: parent.verticalCenter
+                            antialiasing: true
+                            Loader {
+                                anchors.centerIn: parent
+                                width: 20 * qm.s; height: 20 * qm.s
+                                sourceComponent: glyphComp
+                                onLoaded: {
+                                    item.glyph = "gamepad"
+                                    item.iconColor = "#4ADE80"
+                                }
+                            }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 0
+                            Text {
+                                text: "Game Optimizer"
+                                color: "#F5F8FD"
+                                font.family: qm.family
+                                font.pixelSize: 18 * qm.s
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                text: qm.gameOptSubtitle
+                                color: "#A6ECC1"
+                                font.family: qm.family
+                                font.pixelSize: 12 * qm.s
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 12 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                        height: 28 * qm.s; width: goOpenTxt.implicitWidth + 22 * qm.s; radius: 14 * qm.s
+                        color: gameOptBtn.isFocused ? "#246640" : "#163D27"
+                        border.width: Math.max(1, qm.s); border.color: "#3DA86A"
+                        antialiasing: true
+                        Text {
+                            id: goOpenTxt
+                            anchors.centerIn: parent
+                            text: "Open ›"
+                            color: "#E8FFF1"
+                            font.family: qm.family
+                            font.pixelSize: 13 * qm.s
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+
+                // Col 1 — Quick Game Genre cycler (Standard / FPS / RPG / RTS)
+                Rectangle {
+                    id: gameGenreBtn
+                    property bool isFocused: qm.focusRow === 10 && qm.focusCol === 1
+                    width: 138 * qm.s
+                    height: gameOptRow.height
+                    radius: 18 * qm.s
+                    color: isFocused ? "#18472D" : "#0F2A1B"
+                    border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                    border.color: isFocused ? qm.colFocusBorder : "#2E7D4F"
+                    antialiasing: true
+                    Behavior on color { ColorAnimation { duration: 55 } }
+
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; enabled: qm.open && qm.gameOptAvailable
+                        onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 10, 1) }
+                        onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 10, 1); qm.cb("onActivate", 10, 1) }
+                    }
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 0
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "GENRE"
+                            color: gameGenreBtn.isFocused ? "#B8FAD0" : "#7FD6A2"
+                            font.family: qm.family
+                            font.pixelSize: 11 * qm.s
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.4 * qm.s
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qm.gameGenreLabel
+                            color: gameGenreBtn.isFocused ? "#FFFFFF" : "#ECFFF3"
+                            font.family: qm.family
+                            font.pixelSize: 16 * qm.s
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+            }
+
             // DISPLAY Section
             Column {
                 width: parent.width
-                spacing: 8 * qm.s
+                spacing: (qm.gameOptAvailable ? 5 : 7) * qm.s
 
                 Text {
                     x: 8 * qm.s
@@ -600,7 +781,7 @@ Item {
 
                 Rectangle {
                     width: parent.width
-                    height: 256 * qm.s
+                    height: (qm.gameOptAvailable ? 232 : 246) * qm.s
                     radius: 20 * qm.s
                     color: qm.colCard
                     border.width: Math.max(1, qm.s)
@@ -617,13 +798,13 @@ Item {
                             id: blRow
                             property bool isFocused: qm.focusRow === 1
                             width: parent.width
-                            height: 112 * qm.s
+                            height: (qm.gameOptAvailable ? 96 : 104) * qm.s
                             radius: 15 * qm.s
                             color: isFocused ? qm.colFocus : "transparent"
                             border.width: isFocused ? Math.max(2, 2.5 * qm.s) : 0
                             border.color: isFocused ? qm.colFocusBorder : "transparent"
                             antialiasing: true
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { duration: 55 } }
 
                             MouseArea {
                                 anchors.fill: parent
@@ -653,13 +834,9 @@ Item {
                                         width: 24 * qm.s
                                         height: 24 * qm.s
                                         anchors.verticalCenter: parent.verticalCenter
+                                        opacity: blRow.isFocused ? 1.0 : 0.62
                                         sourceComponent: glyphComp
-                                        onLoaded: {
-                                            item.glyph = "sun"
-                                            item.iconColor = Qt.binding(function () {
-                                                return blRow.isFocused ? qm.colAccentBright : qm.colMuted
-                                            })
-                                        }
+                                        onLoaded: { item.glyph = "sun"; item.iconColor = qm.colAccentBright }
                                     }
 
                                     Text {
@@ -766,7 +943,7 @@ Item {
                                             GradientStop { position: 0.0; color: "#3B82F6" }
                                             GradientStop { position: 1.0; color: "#7CC0FF" }
                                         }
-                                        Behavior on width { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
+                                        Behavior on width { NumberAnimation { duration: 40; easing.type: Easing.OutCubic } }
 
                                         // Bright capsule end-cap on focus
                                         Rectangle {
@@ -814,13 +991,13 @@ Item {
                             id: picRow
                             property bool isFocused: qm.focusRow === 2
                             width: parent.width
-                            height: 63 * qm.s
+                            height: (qm.gameOptAvailable ? 60 : 63) * qm.s
                             radius: 15 * qm.s
                             color: isFocused ? qm.colFocus : "transparent"
                             border.width: isFocused ? Math.max(2, 2.5 * qm.s) : 0
                             border.color: isFocused ? qm.colFocusBorder : "transparent"
                             antialiasing: true
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { duration: 55 } }
 
                             MouseArea {
                                 anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -833,11 +1010,9 @@ Item {
                                 spacing: 12 * qm.s
                                 Loader {
                                     width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                    opacity: picRow.isFocused ? 1.0 : 0.62
                                     sourceComponent: glyphComp
-                                    onLoaded: {
-                                        item.glyph = "picture"
-                                        item.iconColor = Qt.binding(function () { return picRow.isFocused ? qm.colAccentBright : qm.colMuted })
-                                    }
+                                    onLoaded: { item.glyph = "picture"; item.iconColor = qm.colAccentBright }
                                 }
                                 Text {
                                     text: "Picture"; color: qm.colText; font.family: qm.family
@@ -889,13 +1064,13 @@ Item {
                             id: dimRow
                             property bool isFocused: qm.focusRow === 3
                             width: parent.width
-                            height: 63 * qm.s
+                            height: (qm.gameOptAvailable ? 60 : 63) * qm.s
                             radius: 15 * qm.s
                             color: isFocused ? qm.colFocus : "transparent"
                             border.width: isFocused ? Math.max(2, 2.5 * qm.s) : 0
                             border.color: isFocused ? qm.colFocusBorder : "transparent"
                             antialiasing: true
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { duration: 55 } }
 
                             MouseArea {
                                 anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -908,11 +1083,9 @@ Item {
                                 spacing: 12 * qm.s
                                 Loader {
                                     width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                    opacity: dimRow.isFocused ? 1.0 : 0.62
                                     sourceComponent: glyphComp
-                                    onLoaded: {
-                                        item.glyph = "dimming"
-                                        item.iconColor = Qt.binding(function () { return dimRow.isFocused ? qm.colAccentBright : qm.colMuted })
-                                    }
+                                    onLoaded: { item.glyph = "dimming"; item.iconColor = qm.colAccentBright }
                                 }
                                 Text {
                                     text: "Local dimming"; color: qm.colText; font.family: qm.family
@@ -954,7 +1127,7 @@ Item {
             // AUDIO Section
             Column {
                 width: parent.width
-                spacing: 8 * qm.s
+                spacing: (qm.gameOptAvailable ? 5 : 7) * qm.s
 
                 Text {
                     x: 8 * qm.s
@@ -971,13 +1144,13 @@ Item {
                     id: sndRow
                     property bool isFocused: qm.focusRow === 4
                     width: parent.width
-                    height: 66 * qm.s
+                    height: (qm.gameOptAvailable ? 54 : 60) * qm.s
                     radius: 20 * qm.s
                     color: isFocused ? qm.colFocus : qm.colCard
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                     border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
                     antialiasing: true
-                    Behavior on color { ColorAnimation { duration: 90 } }
+                    Behavior on color { ColorAnimation { duration: 55 } }
 
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -990,11 +1163,9 @@ Item {
                         spacing: 12 * qm.s
                         Loader {
                             width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            opacity: sndRow.isFocused ? 1.0 : 0.62
                             sourceComponent: glyphComp
-                            onLoaded: {
-                                item.glyph = "sound"
-                                item.iconColor = Qt.binding(function () { return sndRow.isFocused ? qm.colAccentBright : qm.colMuted })
-                            }
+                            onLoaded: { item.glyph = "sound"; item.iconColor = qm.colAccentBright }
                         }
                         Text {
                             text: "Sound"; color: qm.colText; font.family: qm.family
@@ -1030,13 +1201,11 @@ Item {
                     }
                 }
 
-                Item { width: parent.width; height: 2 * qm.s }
-
                 // Row 5 — 2-Column Bluetooth Quick-Tiles
                 Row {
                     id: btRow
                     width: parent.width
-                    height: 108 * qm.s
+                    height: (qm.gameOptAvailable ? 84 : 92) * qm.s
                     spacing: 10 * qm.s
 
                     // Col 0 — LG Sound (LG MINI)
@@ -1050,8 +1219,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : (qm.lgSoundOn ? qm.colAccent : qm.colCardBorder)
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 100 } }
-                        Behavior on border.color { ColorAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1094,16 +1262,16 @@ Item {
                         }
 
                         Column {
-                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14 * qm.s
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 10 * qm.s
                             anchors.left: parent.left; anchors.leftMargin: 16 * qm.s
-                            spacing: 1 * qm.s
+                            spacing: 0
                             Text {
                                 text: "LG Sound"; color: qm.colText; font.family: qm.family
-                                font.pixelSize: 19 * qm.s; font.weight: Font.DemiBold
+                                font.pixelSize: 18 * qm.s; font.weight: Font.DemiBold
                             }
                             Text {
                                 text: "LG MINI"; color: qm.lgSoundOn ? "#9BC8FF" : qm.colSubtle; font.family: qm.family
-                                font.pixelSize: 14 * qm.s
+                                font.pixelSize: 13 * qm.s
                             }
                         }
                     }
@@ -1119,8 +1287,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : (qm.haylouOn ? qm.colAccent : qm.colCardBorder)
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 100 } }
-                        Behavior on border.color { ColorAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1163,16 +1330,83 @@ Item {
                         }
 
                         Column {
-                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14 * qm.s
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 10 * qm.s
                             anchors.left: parent.left; anchors.leftMargin: 16 * qm.s
-                            spacing: 1 * qm.s
+                            spacing: 0
                             Text {
                                 text: "Haylou"; color: qm.colText; font.family: qm.family
-                                font.pixelSize: 19 * qm.s; font.weight: Font.DemiBold
+                                font.pixelSize: 18 * qm.s; font.weight: Font.DemiBold
                             }
                             Text {
                                 text: "GT7 Neo"; color: qm.haylouOn ? "#9BC8FF" : qm.colSubtle; font.family: qm.family
-                                font.pixelSize: 14 * qm.s
+                                font.pixelSize: 13 * qm.s
+                            }
+                        }
+                    }
+                }
+
+                // Row 11 — LG MINI IR Quick Bar (Power | Vol- | Vol+ | Mute | Func)
+                Row {
+                    id: irQuickRow
+                    width: parent.width
+                    height: (qm.gameOptAvailable ? 44 : 48) * qm.s
+                    spacing: 6 * qm.s
+
+                    Repeater {
+                        model: [
+                            { label: "Power", glyph: "power", tone: "danger" },
+                            { label: "Vol-", glyph: "minus", tone: "accent" },
+                            { label: "Vol+", glyph: "plus", tone: "accent" },
+                            { label: "Mute", glyph: "mute", tone: "neutral" },
+                            { label: "Func", glyph: "hdmi", tone: "neutral" }
+                        ]
+
+                        Rectangle {
+                            id: qIrBtn
+                            property bool isFocused: qm.focusRow === 11 && qm.focusCol === index
+                            property bool isDanger: modelData.tone === "danger"
+                            property bool isAccent: modelData.tone === "accent"
+                            width: (irQuickRow.width - 24 * qm.s) / 5
+                            height: irQuickRow.height
+                            radius: 15 * qm.s
+                            color: isDanger
+                                ? (isFocused ? "#6E1D2A" : "#341219")
+                                : (isAccent
+                                    ? (isFocused ? "#1E467A" : "#142742")
+                                    : (isFocused ? qm.colFocus : qm.colCard))
+                            border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
+                            border.color: isFocused
+                                ? qm.colFocusBorder
+                                : (isDanger ? "#8F2D3C" : (isAccent ? "#2E5A94" : qm.colCardBorder))
+                            antialiasing: true
+                            Behavior on color { ColorAnimation { duration: 55 } }
+
+                            MouseArea {
+                                anchors.fill: parent; hoverEnabled: true; enabled: qm.open
+                                onEntered: { qm.bumpIdle(); qm.cb("onSelectRow", 11, index) }
+                                onClicked: { qm.bumpIdle(); qm.cb("onSelectRow", 11, index); qm.cb("onActivate", 11, index) }
+                            }
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 5 * qm.s
+                                Loader {
+                                    width: 15 * qm.s; height: 15 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                    opacity: qIrBtn.isFocused ? 1.0 : 0.78
+                                    sourceComponent: glyphComp
+                                    onLoaded: {
+                                        item.glyph = modelData.glyph
+                                        item.iconColor = qIrBtn.isDanger ? "#FF9EAA" : (qIrBtn.isAccent ? qm.colAccentBright : "#DCE7F7")
+                                    }
+                                }
+                                Text {
+                                    text: modelData.label
+                                    color: qIrBtn.isFocused ? "#FFFFFF" : (qIrBtn.isDanger ? "#FFE1E6" : "#DCE7F7")
+                                    font.family: qm.family
+                                    font.pixelSize: 13 * qm.s
+                                    font.weight: Font.DemiBold
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
                             }
                         }
                     }
@@ -1182,7 +1416,7 @@ Item {
             // SYSTEM Section
             Column {
                 width: parent.width
-                spacing: 8 * qm.s
+                spacing: (qm.gameOptAvailable ? 5 : 7) * qm.s
 
                 Text {
                     x: 8 * qm.s
@@ -1200,13 +1434,13 @@ Item {
                     property bool isFocused: qm.focusRow === 6
                     property bool isActive: qm.sleepLabel !== "Off"
                     width: parent.width
-                    height: 52 * qm.s
+                    height: (qm.gameOptAvailable ? 50 : 52) * qm.s
                     radius: 20 * qm.s
                     color: isFocused ? qm.colFocus : qm.colCard
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                     border.color: isFocused ? qm.colFocusBorder : (isActive ? "#3A6CA8" : qm.colCardBorder)
                     antialiasing: true
-                    Behavior on color { ColorAnimation { duration: 90 } }
+                    Behavior on color { ColorAnimation { duration: 55 } }
 
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1219,13 +1453,9 @@ Item {
                         spacing: 12 * qm.s
                         Loader {
                             width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            opacity: (slpRow.isFocused || slpRow.isActive) ? 1.0 : 0.62
                             sourceComponent: glyphComp
-                            onLoaded: {
-                                item.glyph = "sleep"
-                                item.iconColor = Qt.binding(function () {
-                                    return (slpRow.isFocused || slpRow.isActive) ? qm.colAccentBright : qm.colMuted
-                                })
-                            }
+                            onLoaded: { item.glyph = "sleep"; item.iconColor = qm.colAccentBright }
                         }
                         Text {
                             text: "Sleep timer"; color: qm.colText; font.family: qm.family
@@ -1268,14 +1498,13 @@ Item {
                     property bool isConnected: qm.vpnState === "connected"
                     property bool isBusy: qm.vpnState === "connecting" || qm.vpnState === "reconnecting" || qm.vpnState === "disconnecting"
                     width: parent.width
-                    height: 54 * qm.s
+                    height: (qm.gameOptAvailable ? 52 : 54) * qm.s
                     radius: 18 * qm.s
                     color: isConnected ? (isFocused ? "#153B2E" : "#102A22") : (isBusy ? (isFocused ? "#352C16" : "#251F10") : (isFocused ? qm.colFocus : qm.colCard))
                     border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                     border.color: isFocused ? qm.colFocusBorder : (isConnected ? "#34D399" : (isBusy ? "#D9A441" : qm.colCardBorder))
                     antialiasing: true
-                    Behavior on color { ColorAnimation { duration: 90 } }
-                    Behavior on border.color { ColorAnimation { duration: 90 } }
+                    Behavior on color { ColorAnimation { duration: 55 } }
 
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1288,13 +1517,14 @@ Item {
                         spacing: 11 * qm.s
                         Loader {
                             width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                            opacity: (vpnRow.isConnected || vpnRow.isBusy || vpnRow.isFocused) ? 1.0 : 0.62
                             sourceComponent: glyphComp
                             onLoaded: {
                                 item.glyph = "shield"
                                 item.iconColor = Qt.binding(function () {
                                     if (vpnRow.isConnected) return "#34D399"
                                     if (vpnRow.isBusy) return "#FBBF24"
-                                    return vpnRow.isFocused ? qm.colAccentBright : qm.colMuted
+                                    return qm.colAccentBright
                                 })
                             }
                         }
@@ -1355,7 +1585,7 @@ Item {
                 Row {
                     id: wpRow
                     width: parent.width
-                    height: 52 * qm.s
+                    height: (qm.gameOptAvailable ? 50 : 52) * qm.s
                     spacing: 8 * qm.s
 
                     // Col 0 — Wallpaper preset cycler
@@ -1369,7 +1599,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 90 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1382,13 +1612,9 @@ Item {
                             spacing: 10 * qm.s
                             Loader {
                                 width: 20 * qm.s; height: 20 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                opacity: wpCard.isFocused ? 1.0 : 0.62
                                 sourceComponent: glyphComp
-                                onLoaded: {
-                                    item.glyph = "wallpaper"
-                                    item.iconColor = Qt.binding(function () {
-                                        return wpCard.isFocused ? qm.colAccentBright : qm.colMuted
-                                    })
-                                }
+                                onLoaded: { item.glyph = "wallpaper"; item.iconColor = qm.colAccentBright }
                             }
                             Text {
                                 text: "Wallpaper"; color: qm.colText; font.family: qm.family
@@ -1435,7 +1661,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : (qm.wallpaperDimOn ? qm.colAccent : qm.colCardBorder)
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 90 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1466,7 +1692,7 @@ Item {
                 Row {
                     id: footerRow
                     width: parent.width
-                    height: 56 * qm.s
+                    height: (qm.gameOptAvailable ? 54 : 56) * qm.s
                     spacing: 10 * qm.s
 
                     // Col 0 — Screen off
@@ -1480,7 +1706,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 90 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1493,11 +1719,9 @@ Item {
                             spacing: 10 * qm.s
                             Loader {
                                 width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                opacity: screenOffBtn.isFocused ? 1.0 : 0.65
                                 sourceComponent: glyphComp
-                                onLoaded: {
-                                    item.glyph = "screenoff"
-                                    item.iconColor = Qt.binding(function () { return screenOffBtn.isFocused ? qm.colAccentBright : qm.colMuted })
-                                }
+                                onLoaded: { item.glyph = "screenoff"; item.iconColor = qm.colAccentBright }
                             }
                             Text {
                                 text: "Screen off"; color: screenOffBtn.isFocused ? qm.colText : "#D4DBE8"; font.family: qm.family
@@ -1517,7 +1741,7 @@ Item {
                         border.width: isFocused ? Math.max(2, 2.5 * qm.s) : Math.max(1, qm.s)
                         border.color: isFocused ? qm.colFocusBorder : qm.colCardBorder
                         antialiasing: true
-                        Behavior on color { ColorAnimation { duration: 90 } }
+                        Behavior on color { ColorAnimation { duration: 55 } }
 
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; enabled: qm.open
@@ -1530,11 +1754,9 @@ Item {
                             spacing: 10 * qm.s
                             Loader {
                                 width: 22 * qm.s; height: 22 * qm.s; anchors.verticalCenter: parent.verticalCenter
+                                opacity: settingsBtn.isFocused ? 1.0 : 0.65
                                 sourceComponent: glyphComp
-                                onLoaded: {
-                                    item.glyph = "settings"
-                                    item.iconColor = Qt.binding(function () { return settingsBtn.isFocused ? qm.colAccentBright : qm.colMuted })
-                                }
+                                onLoaded: { item.glyph = "settings"; item.iconColor = qm.colAccentBright }
                             }
                             Text {
                                 text: "LG Settings"; color: settingsBtn.isFocused ? qm.colText : "#D4DBE8"; font.family: qm.family
@@ -1548,7 +1770,7 @@ Item {
             // Bottom status toast / micro-hint
             Item {
                 width: parent.width
-                height: 36 * qm.s
+                height: (qm.gameOptAvailable ? 32 : 36) * qm.s
 
                 Rectangle {
                     visible: qm.statusNote.length > 0
